@@ -1006,12 +1006,6 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildMemberNotes(ClassMember member) {
-    final pendingTasks = tasksByDateProximity(
-      _memberTasks.where((task) => !task.completed),
-    );
-    final completedTasks = tasksByDateProximity(
-      _memberTasks.where((task) => task.completed),
-    );
     final pendingReminders = remindersByCreationDate(
       _memberReminders.where((reminder) => !reminder.completed),
     );
@@ -1040,65 +1034,7 @@ class _HomeScreenState extends State<HomeScreen> {
             const Center(child: CircularProgressIndicator())
           else ...[
             _buildMemberCalendar(member),
-            const SizedBox(height: 20),
-            Text('Tareas y exámenes',
-                style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 8),
-            Text('Pendientes',
-                style: Theme.of(context).textTheme.titleSmall),
-            if (pendingTasks.isEmpty)
-              const Text('No ha compartido tareas pendientes.')
-            else
-              for (final task in pendingTasks) ...[
-                Card(
-                  child: ListTile(
-                    leading: Icon(task.isExam
-                        ? Icons.fact_check_outlined
-                        : Icons.checklist),
-                    title: Text(task.subject),
-                    subtitle: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('${task.day} · ${task.message}'),
-                        if (member.id != _user?.uid)
-                          _memberItemButton(
-                            key: _memberItemKey('task', task.id),
-                            onPressed: () => _addMemberTaskToSchedule(task),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            const SizedBox(height: 12),
-            Text('Completadas',
-                style: Theme.of(context).textTheme.titleSmall),
-            if (completedTasks.isEmpty)
-              const Text('No ha compartido tareas completadas.')
-            else
-              for (final task in completedTasks) ...[
-                Card(
-                  child: ListTile(
-                    leading: Icon(task.isExam
-                        ? Icons.fact_check_outlined
-                        : Icons.checklist),
-                    title: Text(task.subject),
-                    subtitle: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('${task.day} · ${task.message}'),
-                        if (member.id != _user?.uid)
-                          _memberItemButton(
-                            key: _memberItemKey('task', task.id),
-                            onPressed: () => _addMemberTaskToSchedule(task),
-                          ),
-                      ],
-                    ),
-                    trailing: const Icon(Icons.done_all, size: 18),
-                  ),
-                ),
-              ],
-            const SizedBox(height: 20),
+            const SizedBox(height: 18),
             Text('Recordatorios',
                 style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: 8),
@@ -1169,8 +1105,8 @@ class _HomeScreenState extends State<HomeScreen> {
         ((lastDay.difference(gridStart).inDays + 1 + 6) ~/ 7) * 7;
     final rows = visibleDays ~/ 7;
     final screenWidth = MediaQuery.sizeOf(context).width;
-    final dayCellHeight = screenWidth < 700 ? 64.0 : 92.0;
-    final maxVisibleDayTasks = screenWidth < 700 ? 1 : 2;
+    final dayCellHeight = screenWidth < 700 ? 58.0 : 76.0;
+    const maxVisibleDayTasks = 1;
     final selectedDateKey = dateKey(_memberCalendarSelectedDate);
     final tasksByDate = <String, List<TaskItem>>{};
     for (final task in _memberTasks) {
@@ -1413,7 +1349,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                 }
                               }),
                               child: Padding(
-                                padding: const EdgeInsets.all(4),
+                                padding: const EdgeInsets.all(2),
                                 child: Column(
                                   crossAxisAlignment:
                                       CrossAxisAlignment.stretch,
@@ -1456,9 +1392,9 @@ class _HomeScreenState extends State<HomeScreen> {
                                     for (final task in visibleTasks)
                                       Container(
                                             margin:
-                                                const EdgeInsets.only(bottom: 3),
+                                                const EdgeInsets.only(bottom: 2),
                                             padding: const EdgeInsets.symmetric(
-                                                horizontal: 4, vertical: 3),
+                                                horizontal: 4, vertical: 2),
                                             decoration: BoxDecoration(
                                               color: _parseColor(task.color)
                                                   .withValues(alpha: 0.88),
@@ -1601,10 +1537,20 @@ class _HomeScreenState extends State<HomeScreen> {
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(fontWeight: FontWeight.w700),
                       ),
-                      subtitle: Text(
-                        '${task.isExam ? 'Examen' : 'Tarea'} · ${task.message}',
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
+                      subtitle: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '${task.isExam ? 'Examen' : 'Tarea'} · ${task.message}',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          if (member.id != _user?.uid)
+                            _memberItemButton(
+                              key: _memberItemKey('task', task.id),
+                              onPressed: () => _addMemberTaskToSchedule(task),
+                            ),
+                        ],
                       ),
                       trailing: task.completed
                           ? Icon(

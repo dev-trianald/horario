@@ -119,7 +119,7 @@ void main() {
       ),
     );
     final classId = await owner.createClass('2º DAM', 'DAM2026');
-    await owner.saveTask(
+    final sharedExamTaskId = await owner.saveTask(
       day: 'Lunes',
       subject: 'Programación',
       message: 'Apunte para compartir',
@@ -188,49 +188,20 @@ void main() {
         find.byKey(const ValueKey('member-calendar-app-icon')), findsOneWidget);
     expect(find.byIcon(Icons.school_outlined), findsWidgets);
     expect(find.byIcon(Icons.checklist_rounded), findsNothing);
-    await tester.tap(find
-        .byKey(const ValueKey('member-calendar-date-class-owner-2026-09-29')));
-    await tester.pumpAndSettle();
-    expect(find.text('Martes · 29/09/2026'), findsOneWidget);
-    final selectedMemberTask =
-        find.byKey(ValueKey('member-calendar-task-$completedTaskId'));
-    expect(
-      find.descendant(
-        of: selectedMemberTask,
-        matching: find.byIcon(Icons.checklist),
-      ),
-      findsOneWidget,
-    );
+    expect(find.text('Tareas y exámenes'), findsNothing);
+    expect(find.text('Completadas'), findsNothing);
+    expect(find.text('Lunes · Apunte para compartir'), findsNothing);
+    expect(find.text('Recordatorios'), findsNWidgets(2));
 
-    final sharedTask = find.text('Lunes · Apunte para compartir');
-    expect(sharedTask, findsOneWidget);
-    expect(find.text('Martes · Tarea completada compartida'), findsOneWidget);
-    expect(find.text('Recordatorio pendiente compartido'), findsOneWidget);
-    expect(find.text('Recordatorio completado compartido'), findsOneWidget);
-    expect(find.text('Completadas'), findsOneWidget);
-    expect(find.text('Completados'), findsOneWidget);
-    expect(find.text('Pendientes'), findsNWidgets(2));
-    final taskCard = find.ancestor(
-      of: sharedTask,
-      matching: find.byType(Card),
+    final examTask =
+        find.byKey(ValueKey('member-calendar-task-$sharedExamTaskId'));
+    final addExamButton = find.descendant(
+      of: examTask,
+      matching: find.text('Agregar a tu horario'),
     );
-    final reminderCard = find.ancestor(
-      of: find.text('Recordatorio pendiente compartido'),
-      matching: find.byType(Card),
-    );
-    expect(
-      find.descendant(of: taskCard, matching: find.byType(IconButton)),
-      findsNothing,
-    );
-    expect(
-      find.descendant(of: reminderCard, matching: find.byType(IconButton)),
-      findsNothing,
-    );
-    expect(find.text('Agregar a tu horario'), findsNWidgets(4));
-
-    final firstAddButton = find.text('Agregar a tu horario').first;
-    await tester.ensureVisible(firstAddButton);
-    await tester.tap(firstAddButton);
+    expect(addExamButton, findsOneWidget);
+    await tester.ensureVisible(addExamButton);
+    await tester.tap(addExamButton);
     await tester.pumpAndSettle();
     final viewerTasks = await firestore
         .collection('users')
@@ -243,6 +214,34 @@ void main() {
       viewerTasks.docs.single.data(),
       containsPair('schedule_id', classId),
     );
+
+    await tester.tap(find
+        .byKey(const ValueKey('member-calendar-date-class-owner-2026-09-29')));
+    await tester.pumpAndSettle();
+    expect(find.text('Martes · 29/09/2026'), findsOneWidget);
+    expect(find.text('Tarea · Tarea completada compartida'), findsOneWidget);
+    final selectedMemberTask =
+        find.byKey(ValueKey('member-calendar-task-$completedTaskId'));
+    expect(
+      find.descendant(
+        of: selectedMemberTask,
+        matching: find.byIcon(Icons.checklist),
+      ),
+      findsOneWidget,
+    );
+
+    expect(find.text('Recordatorio pendiente compartido'), findsOneWidget);
+    expect(find.text('Recordatorio completado compartido'), findsOneWidget);
+    expect(find.text('Completados'), findsOneWidget);
+    final reminderCard = find.ancestor(
+      of: find.text('Recordatorio pendiente compartido'),
+      matching: find.byType(Card),
+    );
+    expect(
+      find.descendant(of: reminderCard, matching: find.byType(IconButton)),
+      findsNothing,
+    );
+    expect(find.text('Agregar a tu horario'), findsNWidgets(3));
 
     final lastAddButton = find.text('Agregar a tu horario').last;
     await tester.ensureVisible(lastAddButton);
@@ -258,7 +257,7 @@ void main() {
       viewerReminders.docs.single.data(),
       containsPair('schedule_id', classId),
     );
-    expect(find.text('Agregado a tu horario'), findsNWidgets(2));
+    expect(find.text('Agregado a tu horario'), findsOneWidget);
   });
 
   testWidgets('desktop adds a subject to an empty timetable cell',
