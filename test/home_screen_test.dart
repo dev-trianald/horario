@@ -167,7 +167,7 @@ void main() {
     await tester.tap(find.text('owner'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Calendario de owner'), findsOneWidget);
+    expect(find.text('Calendario compartido'), findsOneWidget);
     final today = DateTime.now();
     final monthDifference =
         (DateTime(2026, 9).year - today.year) * 12 + 9 - today.month;

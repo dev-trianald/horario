@@ -1169,9 +1169,20 @@ class _HomeScreenState extends State<HomeScreen> {
         ((lastDay.difference(gridStart).inDays + 1 + 6) ~/ 7) * 7;
     final rows = visibleDays ~/ 7;
     final selectedDateKey = dateKey(_memberCalendarSelectedDate);
-    final selectedTasks = tasksByDateProximity(_memberTasks.where(
-      (task) => dateKey(taskDueDate(task)) == selectedDateKey,
-    ));
+    final tasksByDate = <String, List<TaskItem>>{};
+    for (final task in _memberTasks) {
+      final key = dateKey(taskDueDate(task));
+      tasksByDate.putIfAbsent(key, () => []).add(task);
+    }
+    final selectedTasks =
+        tasksByDateProximity(tasksByDate[selectedDateKey] ?? const []);
+    final monthlyTaskCount = tasksByDate.entries
+        .where((entry) {
+          final date = DateTime.parse(entry.key);
+          return date.year == _memberCalendarMonth.year &&
+              date.month == _memberCalendarMonth.month;
+        })
+        .fold<int>(0, (totalTasks, entry) => totalTasks + entry.value.length);
     const monthNames = [
       'enero',
       'febrero',
@@ -1190,18 +1201,87 @@ class _HomeScreenState extends State<HomeScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('Calendario de ${member.name}',
-            style: Theme.of(context).textTheme.titleMedium),
-        const SizedBox(height: 8),
         Card(
+          clipBehavior: Clip.antiAlias,
+          color: Theme.of(context).colorScheme.surfaceContainerLow,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+            side: BorderSide(
+              color: Theme.of(context).colorScheme.outlineVariant,
+            ),
+          ),
           child: Padding(
-            padding: const EdgeInsets.all(8),
+            padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
             child: Column(
               children: [
                 Row(
                   children: [
+                    Container(
+                      width: 42,
+                      height: 42,
+                      decoration: BoxDecoration(
+                        color: Theme.of(context)
+                            .colorScheme
+                            .primary
+                            .withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(13),
+                      ),
+                      child: Icon(
+                        Icons.calendar_month_rounded,
+                        color: Theme.of(context).colorScheme.primary,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Calendario compartido',
+                            style: Theme.of(context)
+                                .textTheme
+                                .titleMedium
+                                ?.copyWith(fontWeight: FontWeight.w800),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            '$monthlyTaskCount ${monthlyTaskCount == 1 ? 'tarea' : 'tareas'} este mes · ${member.name}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context)
+                                .textTheme
+                                .bodySmall
+                                ?.copyWith(
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .onSurfaceVariant,
+                                ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        '${monthNames[_memberCalendarMonth.month - 1]} ${_memberCalendarMonth.year}',
+                        style: Theme.of(context)
+                            .textTheme
+                            .titleMedium
+                            ?.copyWith(fontWeight: FontWeight.w800),
+                      ),
+                    ),
                     IconButton(
                       tooltip: 'Mes anterior del usuario',
+                      visualDensity: VisualDensity.compact,
+                      style: IconButton.styleFrom(
+                        backgroundColor: Theme.of(context)
+                            .colorScheme
+                            .surfaceContainerHighest,
+                      ),
                       onPressed: () => setState(() {
                         _memberCalendarMonth = DateTime(
                             _memberCalendarMonth.year,
@@ -1210,17 +1290,14 @@ class _HomeScreenState extends State<HomeScreen> {
                       }),
                       icon: const Icon(Icons.chevron_left),
                     ),
-                    Expanded(
-                      child: Text(
-                        '${monthNames[_memberCalendarMonth.month - 1]} ${_memberCalendarMonth.year}',
-                        textAlign: TextAlign.center,
-                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                              fontWeight: FontWeight.w800,
-                            ),
-                      ),
-                    ),
                     IconButton(
                       tooltip: 'Mes siguiente del usuario',
+                      visualDensity: VisualDensity.compact,
+                      style: IconButton.styleFrom(
+                        backgroundColor: Theme.of(context)
+                            .colorScheme
+                            .surfaceContainerHighest,
+                      ),
                       onPressed: () => setState(() {
                         _memberCalendarMonth = DateTime(
                             _memberCalendarMonth.year,
@@ -1229,7 +1306,8 @@ class _HomeScreenState extends State<HomeScreen> {
                       }),
                       icon: const Icon(Icons.chevron_right),
                     ),
-                    TextButton(
+                    const SizedBox(width: 4),
+                    TextButton.icon(
                       onPressed: () {
                         final today = DateTime.now();
                         setState(() {
@@ -1239,10 +1317,12 @@ class _HomeScreenState extends State<HomeScreen> {
                               DateTime(today.year, today.month, today.day);
                         });
                       },
-                      child: const Text('Hoy'),
+                      icon: const Icon(Icons.today_outlined, size: 18),
+                      label: const Text('Hoy'),
                     ),
                   ],
                 ),
+                const SizedBox(height: 4),
                 Row(
                   children: [
                     for (final day in const [
@@ -1256,91 +1336,131 @@ class _HomeScreenState extends State<HomeScreen> {
                     ])
                       Expanded(
                         child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 6),
+                          padding: const EdgeInsets.symmetric(vertical: 8),
                           child: Text(
                             day,
                             textAlign: TextAlign.center,
                             style: Theme.of(context)
                                 .textTheme
                                 .labelSmall
-                                ?.copyWith(fontWeight: FontWeight.w700),
+                                ?.copyWith(
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .onSurfaceVariant,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 0.5,
+                                ),
                           ),
                         ),
                       ),
                   ],
                 ),
                 SizedBox(
-                  height: rows * 48,
+                  height: rows * 52,
                   child: GridView.builder(
                     key: const ValueKey('member-calendar-grid'),
                     physics: const NeverScrollableScrollPhysics(),
                     gridDelegate:
                         const SliverGridDelegateWithFixedCrossAxisCount(
                       crossAxisCount: 7,
-                      mainAxisExtent: 48,
+                      mainAxisExtent: 52,
                     ),
                     itemCount: visibleDays,
                     itemBuilder: (context, index) {
                       final date = gridStart.add(Duration(days: index));
-                      final tasks = _memberTasks
-                          .where((task) =>
-                              dateKey(taskDueDate(task)) == dateKey(date))
-                          .toList();
+                      final tasks = tasksByDate[dateKey(date)] ?? const [];
                       final isCurrentMonth =
-                          date.month == _memberCalendarMonth.month;
+                          date.month == _memberCalendarMonth.month &&
+                              date.year == _memberCalendarMonth.year;
                       final isSelected = dateKey(date) == selectedDateKey;
+                      final isToday = dateKey(date) == dateKey(DateTime.now());
+                      final colors = Theme.of(context).colorScheme;
                       return Semantics(
                         label:
-                            '${date.day}, ${tasks.length} ${tasks.length == 1 ? 'tarea' : 'tareas'}',
+                            '${calendarWeekdays[date.weekday - 1]} ${date.day}, ${tasks.length} ${tasks.length == 1 ? 'tarea' : 'tareas'}',
                         selected: isSelected,
-                        child: InkWell(
-                          key: ValueKey(
-                              'member-calendar-date-${member.id}-${dateKey(date)}'),
-                          borderRadius: BorderRadius.circular(8),
-                          onTap: () => setState(
-                              () => _memberCalendarSelectedDate = date),
-                          child: Container(
-                            margin: const EdgeInsets.all(2),
-                            decoration: BoxDecoration(
-                              color: isSelected
-                                  ? Theme.of(context)
-                                      .colorScheme
-                                      .primaryContainer
-                                  : null,
-                              borderRadius: BorderRadius.circular(8),
-                              border: isSelected
-                                  ? Border.all(
-                                      color:
-                                          Theme.of(context).colorScheme.primary)
-                                  : null,
+                        child: Padding(
+                          padding: const EdgeInsets.all(2),
+                          child: Material(
+                            color: isSelected
+                                ? colors.primaryContainer
+                                : isToday
+                                    ? colors.primary.withValues(alpha: 0.08)
+                                    : Colors.transparent,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              side: BorderSide(
+                                color: isSelected
+                                    ? colors.primary
+                                    : isToday
+                                        ? colors.primary.withValues(alpha: 0.5)
+                                        : Colors.transparent,
+                              ),
                             ),
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Text(
-                                  '${date.day}',
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .labelMedium
-                                      ?.copyWith(
-                                        color: isCurrentMonth
-                                            ? null
-                                            : Theme.of(context)
-                                                .colorScheme
-                                                .onSurfaceVariant,
-                                        fontWeight:
-                                            isSelected ? FontWeight.w800 : null,
-                                      ),
-                                ),
-                                if (tasks.isNotEmpty)
+                            clipBehavior: Clip.antiAlias,
+                            child: InkWell(
+                              key: ValueKey(
+                                  'member-calendar-date-${member.id}-${dateKey(date)}'),
+                              onTap: () => setState(() {
+                                _memberCalendarSelectedDate = date;
+                                if (!isCurrentMonth) {
+                                  _memberCalendarMonth =
+                                      DateTime(date.year, date.month);
+                                }
+                              }),
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
                                   Text(
-                                    '${tasks.length} ${tasks.length == 1 ? 'tarea' : 'tareas'}',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.clip,
-                                    style:
-                                        Theme.of(context).textTheme.labelSmall,
+                                    '${date.day}',
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .labelMedium
+                                        ?.copyWith(
+                                          color: !isCurrentMonth
+                                              ? colors.onSurfaceVariant
+                                              : isSelected
+                                                  ? colors.onPrimaryContainer
+                                                  : null,
+                                          fontWeight: isSelected || isToday
+                                              ? FontWeight.w800
+                                              : FontWeight.w500,
+                                        ),
                                   ),
-                              ],
+                                  const SizedBox(height: 2),
+                                  if (tasks.isNotEmpty)
+                                    Container(
+                                      constraints:
+                                          const BoxConstraints(minWidth: 18),
+                                      height: 14,
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 4),
+                                      alignment: Alignment.center,
+                                      decoration: BoxDecoration(
+                                        color: isSelected
+                                            ? colors.primary
+                                            : colors.primary
+                                                .withValues(alpha: 0.16),
+                                        borderRadius: BorderRadius.circular(8),
+                                      ),
+                                      child: Text(
+                                        '${tasks.length}',
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .labelSmall
+                                            ?.copyWith(
+                                              height: 1,
+                                              color: isSelected
+                                                  ? colors.onPrimary
+                                                  : colors.primary,
+                                              fontWeight: FontWeight.w800,
+                                            ),
+                                      ),
+                                    )
+                                  else
+                                    const SizedBox(height: 14),
+                                ],
+                              ),
                             ),
                           ),
                         ),
@@ -1352,31 +1472,108 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
         ),
-        const SizedBox(height: 8),
-        Text(
-          '${calendarWeekdays[_memberCalendarSelectedDate.weekday - 1]} · ${DateFormat('dd/MM/yyyy').format(_memberCalendarSelectedDate)}',
-          style: Theme.of(context).textTheme.titleSmall,
-        ),
-        if (selectedTasks.isEmpty)
-          const Padding(
-            padding: EdgeInsets.only(top: 6),
-            child: Text('No ha compartido tareas para este día.'),
-          )
-        else
-          for (final task in selectedTasks)
-            Card(
-              child: ListTile(
-                leading: Icon(
-                    task.isExam ? Icons.fact_check_outlined : Icons.checklist),
-                title: Text(task.subject),
-                subtitle: Text(
-                  '${task.isExam ? 'Examen' : 'Tarea'} · ${task.message}',
-                ),
-                trailing: task.completed
-                    ? const Icon(Icons.done_all, size: 18)
-                    : null,
-              ),
+        const SizedBox(height: 10),
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.surfaceContainerLow,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: Theme.of(context).colorScheme.outlineVariant,
             ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Icon(
+                    Icons.event_available_outlined,
+                    size: 19,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      '${calendarWeekdays[_memberCalendarSelectedDate.weekday - 1]} · ${DateFormat('dd/MM/yyyy').format(_memberCalendarSelectedDate)}',
+                      style: Theme.of(context)
+                          .textTheme
+                          .titleSmall
+                          ?.copyWith(fontWeight: FontWeight.w800),
+                    ),
+                  ),
+                  Text(
+                    '${selectedTasks.length} ${selectedTasks.length == 1 ? 'tarea' : 'tareas'}',
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              if (selectedTasks.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Text(
+                    'Sin tareas para este día',
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                  ),
+                )
+              else
+                for (final task in selectedTasks) ...[
+                  Container(
+                    margin: const EdgeInsets.only(top: 6),
+                    decoration: BoxDecoration(
+                      color: Theme.of(context)
+                          .colorScheme
+                          .surfaceContainerHighest
+                          .withValues(alpha: 0.55),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: ListTile(
+                      dense: true,
+                      contentPadding:
+                          const EdgeInsets.symmetric(horizontal: 10),
+                      leading: CircleAvatar(
+                        radius: 17,
+                        backgroundColor: Theme.of(context)
+                            .colorScheme
+                            .primary
+                            .withValues(alpha: 0.14),
+                        child: Icon(
+                          task.isExam
+                              ? Icons.school_outlined
+                              : Icons.checklist_rounded,
+                          size: 18,
+                          color: Theme.of(context).colorScheme.primary,
+                        ),
+                      ),
+                      title: Text(
+                        task.subject,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      subtitle: Text(
+                        '${task.isExam ? 'Examen' : 'Tarea'} · ${task.message}',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      trailing: task.completed
+                          ? Icon(
+                              Icons.done_all_rounded,
+                              size: 19,
+                              color: Theme.of(context).colorScheme.primary,
+                            )
+                          : null,
+                    ),
+                  ),
+                ],
+            ],
+          ),
+        ),
       ],
     );
   }
