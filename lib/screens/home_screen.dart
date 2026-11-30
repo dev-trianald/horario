@@ -1625,7 +1625,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           size: 21,
                           color: task.isExam
                               ? Theme.of(context).colorScheme.onTertiary
-                              : const Color(0xFF172124),
+                              : Theme.of(context).colorScheme.onPrimary,
                         ),
                       ),
                       title: Text(
@@ -1928,7 +1928,9 @@ class _HomeScreenState extends State<HomeScreen> {
                           height: 40,
                           alignment: Alignment.center,
                           decoration: BoxDecoration(
-                            color: const Color(0xFF344246),
+                            color: Theme.of(context)
+                                .colorScheme
+                                .surfaceContainerHighest,
                             borderRadius: BorderRadius.circular(6),
                           ),
                           child: Text(day,
@@ -1958,7 +1960,9 @@ class _HomeScreenState extends State<HomeScreen> {
                                       child: Container(
                                         alignment: Alignment.center,
                                         decoration: BoxDecoration(
-                                          color: const Color(0xFF2D393C),
+                                          color: Theme.of(context)
+                                              .colorScheme
+                                              .surfaceContainerHigh,
                                           borderRadius:
                                               BorderRadius.circular(6),
                                         ),
@@ -3012,8 +3016,10 @@ class _DesktopPanel extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.all(10),
         decoration: BoxDecoration(
-          color: const Color(0xFF202B2E),
-          border: Border.all(color: const Color(0xFF344246)),
+          color: Theme.of(context).colorScheme.surfaceContainerLow,
+          border: Border.all(
+            color: Theme.of(context).colorScheme.outlineVariant,
+          ),
           borderRadius: BorderRadius.circular(8),
         ),
         child: child,
@@ -3029,7 +3035,7 @@ class _EmptyScheduleCell extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.all(3),
         child: Material(
-          color: const Color(0xFF263235),
+          color: Theme.of(context).colorScheme.surfaceContainerHigh,
           borderRadius: BorderRadius.circular(6),
           child: onTap == null
               ? const SizedBox.expand()
@@ -3235,7 +3241,9 @@ class _WeeklyBreakRow extends StatelessWidget {
               child: Container(
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: const Color(0xFF343F41),
+                  color: Theme.of(context)
+                      .colorScheme
+                      .surfaceContainerHighest,
                   borderRadius: BorderRadius.circular(6),
                 ),
                 child: Text(
@@ -3323,7 +3331,7 @@ class _BreakRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Card(
-        color: const Color(0xFF343F41),
+        color: Theme.of(context).colorScheme.surfaceContainerHighest,
         child: const Padding(
           padding: EdgeInsets.symmetric(vertical: 11, horizontal: 16),
           child: Row(

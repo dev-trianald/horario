@@ -37,8 +37,21 @@ void main() {
 
     expect(themeController.selectedPreset.id, 'oceano');
     expect(preferences.getString('taskdam_theme_preset_v1'), 'oceano');
+    final theme = themeController.themeData;
     expect(
-      themeController.themeData.colorScheme.primary,
+      theme.scaffoldBackgroundColor,
+      isNot(AppThemePreset.defaultPreset.backgroundColor),
+    );
+    expect(
+      theme.cardTheme.color,
+      isNot(AppThemePreset.defaultPreset.surfaceColor),
+    );
+    expect(
+      theme.inputDecorationTheme.fillColor,
+      isNot(AppThemePreset.defaultPreset.surfaceColor),
+    );
+    expect(
+      theme.colorScheme.primary,
       isNot(ColorScheme.fromSeed(
         seedColor: AppThemePreset.defaultPreset.color,
         brightness: Brightness.dark,

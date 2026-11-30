@@ -198,6 +198,24 @@ firebase deploy --only firestore:rules --project TU_PROJECT_ID
   - `flutter build apk --release`: correcto.
   - Firebase Hosting se desplegó correctamente en `https://horario-eba89.web.app/`.
 
+#### 2026-11-30 - Fondos y superficies por tema
+
+- Cambios:
+  - Cada paleta define ahora sus propios colores de fondo, tarjetas, bordes y campos.
+  - Los bloques del horario y de los descansos usan colores del tema en vez de fondos fijos.
+- Archivos principales:
+  - `lib/theme/app_theme.dart`
+  - `lib/screens/home_screen.dart`
+  - `lib/screens/settings_screen.dart`
+  - `test/settings_screen_test.dart`
+  - `AGENT.md`
+- Validación:
+  - `flutter test test/settings_screen_test.dart test/home_screen_test.dart`: correcto.
+  - `flutter analyze`: correcto.
+  - `flutter build web`: correcto.
+  - `flutter build apk --release`: correcto.
+  - Firebase Hosting se actualizó y respondió correctamente.
+
 ## Requisitos y consideraciones de seguridad
 
 - Cada operación personal debe estar limitada a `users/{uid}`.
