@@ -216,6 +216,21 @@ firebase deploy --only firestore:rules --project TU_PROJECT_ID
   - `flutter build apk --release`: correcto.
   - Firebase Hosting se actualizó y respondió correctamente.
 
+#### 2026-11-30 - APK Android actualizado
+
+- Cambios:
+  - Se incrementó la versión Android a `1.0.1+2` para que el móvil identifique esta APK como actualización.
+  - Se añadió una prueba móvil que comprueba la visibilidad de Ajustes y Calendario.
+- Archivos principales:
+  - `pubspec.yaml`
+  - `test/settings_screen_test.dart`
+  - `AGENT.md`
+- Validación:
+  - `flutter test test/settings_screen_test.dart test/home_screen_test.dart`: correcto.
+  - `flutter analyze`: correcto.
+  - `flutter build apk --release`: correcto.
+  - La APK contiene las etiquetas de Ajustes, Calendario y Usuarios.
+
 ## Requisitos y consideraciones de seguridad
 
 - Cada operación personal debe estar limitada a `users/{uid}`.

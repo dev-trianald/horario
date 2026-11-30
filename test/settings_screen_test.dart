@@ -10,6 +10,35 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
+  testWidgets('mobile home shows settings and personal calendar navigation',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    final themeController = AppThemeController();
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      themeController.dispose();
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    await tester.pumpWidget(MaterialApp(
+      home: HomeScreen(
+        auth: MockFirebaseAuth(),
+        firestore: FakeFirebaseFirestore(),
+        themeController: themeController,
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.byTooltip('Ajustes'), findsOneWidget);
+    expect(find.text('Calendario'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Ajustes'));
+    await tester.pumpAndSettle();
+    expect(find.text('Tema y colores'), findsOneWidget);
+  });
+
   testWidgets('settings exposes account options and persists the theme',
       (tester) async {
     final themeController = AppThemeController();
