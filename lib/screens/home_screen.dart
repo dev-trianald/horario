@@ -59,6 +59,7 @@ class _HomeScreenState extends State<HomeScreen> {
       DateTime(DateTime.now().year, DateTime.now().month);
   DateTime _memberCalendarSelectedDate =
       DateTime(DateTime.now().year, DateTime.now().month, DateTime.now().day);
+  final GlobalKey _memberCalendarActivitiesKey = GlobalKey();
   String _calendarClassFilter = '__all__';
   String? _draggingCalendarTaskId;
   String? _selectedClassId;
@@ -1341,13 +1342,10 @@ class _HomeScreenState extends State<HomeScreen> {
                             child: InkWell(
                               key: ValueKey(
                                   'member-calendar-date-${member.id}-${dateKey(date)}'),
-                              onTap: () => setState(() {
-                                _memberCalendarSelectedDate = date;
-                                if (!isCurrentMonth) {
-                                  _memberCalendarMonth =
-                                      DateTime(date.year, date.month);
-                                }
-                              }),
+                              onTap: () => _selectMemberCalendarDate(
+                                date,
+                                isCurrentMonth,
+                              ),
                               child: Padding(
                                 padding: const EdgeInsets.all(2),
                                 child: Column(
@@ -1453,6 +1451,7 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
         const SizedBox(height: 10),
         Container(
+          key: _memberCalendarActivitiesKey,
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
             color: Theme.of(context).colorScheme.surfaceContainerLow,
@@ -1465,6 +1464,7 @@ class _HomeScreenState extends State<HomeScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Row(
+                key: const ValueKey('member-calendar-selected-day-header'),
                 children: [
                   Icon(
                     Icons.event_available_outlined,
@@ -1567,6 +1567,28 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
       ],
     );
+  }
+
+  void _selectMemberCalendarDate(DateTime date, bool isCurrentMonth) {
+    setState(() {
+      _memberCalendarSelectedDate = date;
+      if (!isCurrentMonth) {
+        _memberCalendarMonth = DateTime(date.year, date.month);
+      }
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final targetContext = _memberCalendarActivitiesKey.currentContext;
+      if (targetContext != null) {
+        unawaited(
+          Scrollable.ensureVisible(
+            targetContext,
+            duration: const Duration(milliseconds: 350),
+            curve: Curves.easeInOut,
+            alignment: 0.08,
+          ),
+        );
+      }
+    });
   }
 
   Widget _memberItemButton({

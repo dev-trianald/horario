@@ -104,7 +104,7 @@ void main() {
       'class users can add a member tasks and reminders to their schedule',
       (tester) async {
     tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = const Size(390, 1800);
+    tester.view.physicalSize = const Size(390, 760);
     addTearDown(() async {
       await tester.pumpWidget(const SizedBox.shrink());
       tester.view.resetPhysicalSize();
@@ -178,8 +178,23 @@ void main() {
       await tester.tap(monthNavigation);
       await tester.pumpAndSettle();
     }
+    final selectedDayHeader =
+        find.byKey(const ValueKey('member-calendar-selected-day-header'));
+    final selectedDayHeaderTopBeforeTap =
+        tester.getTopLeft(selectedDayHeader).dy;
     await tester.tap(find
         .byKey(const ValueKey('member-calendar-date-class-owner-2026-09-28')));
+    await tester.pumpAndSettle();
+    expect(
+      tester.getTopLeft(selectedDayHeader).dy,
+      lessThan(selectedDayHeaderTopBeforeTap),
+    );
+    expect(
+      tester.getRect(selectedDayHeader).bottom,
+      lessThanOrEqualTo(
+          tester.view.physicalSize.height / tester.view.devicePixelRatio),
+    );
+    tester.view.physicalSize = const Size(390, 1800);
     await tester.pumpAndSettle();
     expect(find.text('Lunes · 28/09/2026'), findsOneWidget);
     expect(
