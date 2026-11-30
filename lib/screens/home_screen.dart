@@ -1169,7 +1169,7 @@ class _HomeScreenState extends State<HomeScreen> {
         ((lastDay.difference(gridStart).inDays + 1 + 6) ~/ 7) * 7;
     final rows = visibleDays ~/ 7;
     final screenWidth = MediaQuery.sizeOf(context).width;
-    final dayCellHeight = screenWidth < 700 ? 72.0 : 96.0;
+    final dayCellHeight = screenWidth < 700 ? 64.0 : 92.0;
     final maxVisibleDayTasks = screenWidth < 700 ? 1 : 2;
     final selectedDateKey = dateKey(_memberCalendarSelectedDate);
     final tasksByDate = <String, List<TaskItem>>{};
@@ -1214,7 +1214,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
+            padding: const EdgeInsets.fromLTRB(12, 12, 12, 10),
             child: Column(
               children: [
                 Row(
@@ -1224,8 +1224,8 @@ class _HomeScreenState extends State<HomeScreen> {
                       child: Image.asset(
                         'icons/icon-192.png',
                         key: const ValueKey('member-calendar-app-icon'),
-                        width: 42,
-                        height: 42,
+                        width: 38,
+                        height: 38,
                         fit: BoxFit.cover,
                       ),
                     ),
@@ -1260,7 +1260,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 10),
                 Row(
                   children: [
                     Expanded(
@@ -1334,7 +1334,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     ])
                       Expanded(
                         child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          padding: const EdgeInsets.symmetric(vertical: 6),
                           child: Text(
                             day,
                             textAlign: TextAlign.center,
@@ -1484,7 +1484,8 @@ class _HomeScreenState extends State<HomeScreen> {
                                                   ),
                                             ),
                                       ),
-                                    if (tasks.length > maxVisibleDayTasks)
+                                    if (screenWidth >= 700 &&
+                                        tasks.length > maxVisibleDayTasks)
                                       Padding(
                                             padding: const EdgeInsets.only(left: 2),
                                             child: Text(
@@ -1575,6 +1576,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: ListTile(
+                      key: ValueKey('member-calendar-task-${task.id}'),
                       dense: true,
                       contentPadding:
                           const EdgeInsets.symmetric(horizontal: 10),
@@ -1586,11 +1588,11 @@ class _HomeScreenState extends State<HomeScreen> {
                         child: Icon(
                           task.isExam
                               ? Icons.school_outlined
-                              : Icons.assignment_outlined,
-                          size: 20,
+                              : Icons.checklist,
+                          size: 21,
                           color: task.isExam
                               ? Theme.of(context).colorScheme.onTertiary
-                              : Theme.of(context).colorScheme.onPrimary,
+                              : const Color(0xFF172124),
                         ),
                       ),
                       title: Text(

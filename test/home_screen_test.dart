@@ -192,7 +192,15 @@ void main() {
         .byKey(const ValueKey('member-calendar-date-class-owner-2026-09-29')));
     await tester.pumpAndSettle();
     expect(find.text('Martes · 29/09/2026'), findsOneWidget);
-    expect(find.byIcon(Icons.assignment_outlined), findsOneWidget);
+    final selectedMemberTask =
+        find.byKey(ValueKey('member-calendar-task-$completedTaskId'));
+    expect(
+      find.descendant(
+        of: selectedMemberTask,
+        matching: find.byIcon(Icons.checklist),
+      ),
+      findsOneWidget,
+    );
 
     final sharedTask = find.text('Lunes · Apunte para compartir');
     expect(sharedTask, findsOneWidget);
