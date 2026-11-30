@@ -186,12 +186,17 @@ void main() {
         find.textContaining('Examen · Apunte para compartir'), findsOneWidget);
     expect(
         find.byKey(const ValueKey('member-calendar-app-icon')), findsOneWidget);
-    expect(find.byIcon(Icons.checklist_rounded), findsWidgets);
     expect(find.byIcon(Icons.school_outlined), findsWidgets);
+    expect(find.byIcon(Icons.checklist_rounded), findsNothing);
+    await tester.tap(find
+        .byKey(const ValueKey('member-calendar-date-class-owner-2026-09-29')));
+    await tester.pumpAndSettle();
+    expect(find.text('Martes · 29/09/2026'), findsOneWidget);
+    expect(find.byIcon(Icons.assignment_outlined), findsOneWidget);
 
     final sharedTask = find.text('Lunes · Apunte para compartir');
     expect(sharedTask, findsOneWidget);
-    expect(find.textContaining('Tarea completada compartida'), findsOneWidget);
+    expect(find.text('Martes · Tarea completada compartida'), findsOneWidget);
     expect(find.text('Recordatorio pendiente compartido'), findsOneWidget);
     expect(find.text('Recordatorio completado compartido'), findsOneWidget);
     expect(find.text('Completadas'), findsOneWidget);
@@ -215,7 +220,9 @@ void main() {
     );
     expect(find.text('Agregar a tu horario'), findsNWidgets(4));
 
-    await tester.tap(find.text('Agregar a tu horario').first);
+    final firstAddButton = find.text('Agregar a tu horario').first;
+    await tester.ensureVisible(firstAddButton);
+    await tester.tap(firstAddButton);
     await tester.pumpAndSettle();
     final viewerTasks = await firestore
         .collection('users')
@@ -229,7 +236,9 @@ void main() {
       containsPair('schedule_id', classId),
     );
 
-    await tester.tap(find.text('Agregar a tu horario').last);
+    final lastAddButton = find.text('Agregar a tu horario').last;
+    await tester.ensureVisible(lastAddButton);
+    await tester.tap(lastAddButton);
     await tester.pumpAndSettle();
     final viewerReminders = await firestore
         .collection('users')

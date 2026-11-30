@@ -1168,6 +1168,9 @@ class _HomeScreenState extends State<HomeScreen> {
     final visibleDays =
         ((lastDay.difference(gridStart).inDays + 1 + 6) ~/ 7) * 7;
     final rows = visibleDays ~/ 7;
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final dayCellHeight = screenWidth < 700 ? 72.0 : 96.0;
+    final maxVisibleDayTasks = screenWidth < 700 ? 1 : 2;
     final selectedDateKey = dateKey(_memberCalendarSelectedDate);
     final tasksByDate = <String, List<TaskItem>>{};
     for (final task in _memberTasks) {
@@ -1351,19 +1354,21 @@ class _HomeScreenState extends State<HomeScreen> {
                   ],
                 ),
                 SizedBox(
-                  height: rows * 52,
+                  height: rows * dayCellHeight,
                   child: GridView.builder(
                     key: const ValueKey('member-calendar-grid'),
                     physics: const NeverScrollableScrollPhysics(),
                     gridDelegate:
-                        const SliverGridDelegateWithFixedCrossAxisCount(
+                        SliverGridDelegateWithFixedCrossAxisCount(
                       crossAxisCount: 7,
-                      mainAxisExtent: 52,
+                      mainAxisExtent: dayCellHeight,
                     ),
                     itemCount: visibleDays,
                     itemBuilder: (context, index) {
                       final date = gridStart.add(Duration(days: index));
                       final tasks = tasksByDate[dateKey(date)] ?? const [];
+                      final visibleTasks =
+                          tasks.take(maxVisibleDayTasks).toList();
                       final isCurrentMonth =
                           date.month == _memberCalendarMonth.month &&
                               date.year == _memberCalendarMonth.year;
@@ -1407,80 +1412,96 @@ class _HomeScreenState extends State<HomeScreen> {
                                       DateTime(date.year, date.month);
                                 }
                               }),
-                              child: Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Text(
-                                    '${date.day}',
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .labelMedium
-                                        ?.copyWith(
-                                          color: !isCurrentMonth
-                                              ? colors.onSurfaceVariant
-                                              : isSelected
-                                                  ? colors.onPrimaryContainer
-                                                  : null,
-                                          fontWeight: isSelected || isToday
-                                              ? FontWeight.w800
-                                              : FontWeight.w500,
-                                        ),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  if (tasks.isNotEmpty)
-                                    Container(
-                                      constraints:
-                                          const BoxConstraints(minWidth: 18),
-                                      height: 14,
-                                      padding: const EdgeInsets.symmetric(
-                                          horizontal: 3),
-                                      alignment: Alignment.center,
-                                      decoration: BoxDecoration(
-                                        color: isSelected
-                                            ? colors.primary
-                                            : colors.primary
-                                                .withValues(alpha: 0.16),
-                                        borderRadius: BorderRadius.circular(8),
-                                      ),
-                                      child: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          if (tasks.any((task) => !task.isExam))
-                                            Icon(
-                                              Icons.checklist_rounded,
-                                              size: 10,
-                                              color: isSelected
-                                                  ? colors.onPrimary
-                                                  : colors.primary,
+                              child: Padding(
+                                padding: const EdgeInsets.all(4),
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    Align(
+                                      alignment: Alignment.centerLeft,
+                                      child: Container(
+                                            width: 25,
+                                            height: 25,
+                                            alignment: Alignment.center,
+                                            decoration: isToday
+                                                ? BoxDecoration(
+                                                    color: colors.primary,
+                                                    shape: BoxShape.circle,
+                                                  )
+                                                : null,
+                                            child: Text(
+                                              '${date.day}',
+                                              style: Theme.of(context)
+                                                  .textTheme
+                                                  .labelMedium
+                                                  ?.copyWith(
+                                                    color: !isCurrentMonth
+                                                        ? colors.onSurfaceVariant
+                                                        : isToday
+                                                            ? colors.onPrimary
+                                                            : isSelected
+                                                                ? colors
+                                                                    .onPrimaryContainer
+                                                                : null,
+                                                    fontWeight:
+                                                        isSelected || isToday
+                                                            ? FontWeight.w800
+                                                            : FontWeight.w500,
+                                                  ),
                                             ),
-                                          if (tasks.any((task) => task.isExam))
-                                            Icon(
-                                              Icons.school_outlined,
-                                              size: 10,
-                                              color: isSelected
-                                                  ? colors.onPrimary
-                                                  : colors.tertiary,
-                                            ),
-                                          const SizedBox(width: 2),
-                                          Text(
-                                            '${tasks.length}',
-                                            style: Theme.of(context)
-                                                .textTheme
-                                                .labelSmall
-                                                ?.copyWith(
-                                                  height: 1,
-                                                  color: isSelected
-                                                      ? colors.onPrimary
-                                                      : colors.primary,
-                                                  fontWeight: FontWeight.w800,
-                                                ),
-                                          ),
-                                        ],
                                       ),
-                                    )
-                                  else
-                                    const SizedBox(height: 14),
-                                ],
+                                    ),
+                                    const SizedBox(height: 3),
+                                    for (final task in visibleTasks)
+                                      Container(
+                                            margin:
+                                                const EdgeInsets.only(bottom: 3),
+                                            padding: const EdgeInsets.symmetric(
+                                                horizontal: 4, vertical: 3),
+                                            decoration: BoxDecoration(
+                                              color: _parseColor(task.color)
+                                                  .withValues(alpha: 0.88),
+                                              borderRadius:
+                                                  BorderRadius.circular(5),
+                                            ),
+                                            child: Text(
+                                              task.isExam
+                                                  ? 'Examen · ${task.subject}'
+                                                  : '${task.subject}: ${task.message}',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: Theme.of(context)
+                                                  .textTheme
+                                                  .labelSmall
+                                                  ?.copyWith(
+                                                    height: 1.1,
+                                                    color: Colors.black87,
+                                                    fontWeight: FontWeight.w600,
+                                                    decoration: task.completed
+                                                        ? TextDecoration.lineThrough
+                                                        : null,
+                                                  ),
+                                            ),
+                                      ),
+                                    if (tasks.length > maxVisibleDayTasks)
+                                      Padding(
+                                            padding: const EdgeInsets.only(left: 2),
+                                            child: Text(
+                                              '+${tasks.length - maxVisibleDayTasks} más',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: Theme.of(context)
+                                                  .textTheme
+                                                  .labelSmall
+                                                  ?.copyWith(
+                                                    color: colors.primary,
+                                                    fontWeight: FontWeight.w700,
+                                                  ),
+                                            ),
+                                      ),
+                                  ],
+                                ),
                               ),
                             ),
                           ),
@@ -1559,16 +1580,17 @@ class _HomeScreenState extends State<HomeScreen> {
                           const EdgeInsets.symmetric(horizontal: 10),
                       leading: CircleAvatar(
                         radius: 17,
-                        backgroundColor: Theme.of(context)
-                            .colorScheme
-                            .primary
-                            .withValues(alpha: 0.14),
+                        backgroundColor: task.isExam
+                            ? Theme.of(context).colorScheme.tertiary
+                            : Theme.of(context).colorScheme.primary,
                         child: Icon(
                           task.isExam
                               ? Icons.school_outlined
-                              : Icons.checklist_rounded,
-                          size: 18,
-                          color: Theme.of(context).colorScheme.primary,
+                              : Icons.assignment_outlined,
+                          size: 20,
+                          color: task.isExam
+                              ? Theme.of(context).colorScheme.onTertiary
+                              : Theme.of(context).colorScheme.onPrimary,
                         ),
                       ),
                       title: Text(
