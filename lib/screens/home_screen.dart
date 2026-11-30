@@ -2759,21 +2759,13 @@ class _TaskDamLogo extends StatelessWidget {
   final double size;
 
   @override
-  Widget build(BuildContext context) => Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          color: Theme.of(context).colorScheme.primary,
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(10),
-          child: Image.asset(
-            'icons/icon-192.png',
-            width: size,
-            height: size,
-            fit: BoxFit.cover,
-          ),
+  Widget build(BuildContext context) => ClipRRect(
+        borderRadius: BorderRadius.circular(13),
+        child: Image.asset(
+          'icons/icon-192.png',
+          width: size,
+          height: size,
+          fit: BoxFit.cover,
         ),
       );
 }
