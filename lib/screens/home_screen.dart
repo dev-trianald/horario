@@ -2619,6 +2619,10 @@ class _HomeScreenState extends State<HomeScreen> {
                             task: task,
                           );
                         },
+                        onDelete: () {
+                          Navigator.pop(context);
+                          unawaited(_deleteTask(task));
+                        },
                         expanded: true,
                       );
                     },
@@ -3226,6 +3230,7 @@ class _CalendarMonthTask extends StatelessWidget {
     required this.task,
     required this.onTap,
     this.expanded = false,
+    this.onDelete,
     this.draggable = false,
     this.isDragging = false,
     this.onDragStarted,
@@ -3235,6 +3240,7 @@ class _CalendarMonthTask extends StatelessWidget {
   final TaskItem task;
   final VoidCallback onTap;
   final bool expanded;
+  final VoidCallback? onDelete;
   final bool draggable;
   final bool isDragging;
   final VoidCallback? onDragStarted;
@@ -3254,9 +3260,23 @@ class _CalendarMonthTask extends StatelessWidget {
           ),
           title: Text(task.subject),
           subtitle: Text(task.message),
-          trailing: task.completed
-              ? const Icon(Icons.check_circle_outline)
-              : null,
+          trailing: onDelete == null
+              ? task.completed
+                  ? const Icon(Icons.check_circle_outline)
+                  : null
+              : Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (task.completed)
+                      const Icon(Icons.check_circle_outline),
+                    IconButton(
+                      key: ValueKey('calendar-day-task-delete-${task.id}'),
+                      tooltip: 'Eliminar tarea',
+                      onPressed: onDelete,
+                      icon: const Icon(Icons.delete_outline),
+                    ),
+                  ],
+                ),
           onTap: onTap,
         ),
       );

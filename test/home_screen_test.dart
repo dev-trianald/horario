@@ -634,7 +634,7 @@ void main() {
   testWidgets('calendar is a separate month view and saves weekend tasks',
       (tester) async {
     tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = const Size(390, 844);
+    tester.view.physicalSize = const Size(390, 900);
     addTearDown(() async {
       await tester.pumpWidget(const SizedBox.shrink());
       tester.view.resetPhysicalSize();
@@ -668,7 +668,7 @@ void main() {
     final taskDate = DateTime(now.year, now.month, 10);
     final weekStart = mondayOf(taskDate);
     final taskDay = calendarWeekdays[taskDate.weekday - 1];
-    await service.saveTask(
+    final initialTaskId = await service.saveTask(
       day: taskDay,
       subject: 'Programación',
       message: 'Entregar práctica',
@@ -717,14 +717,29 @@ void main() {
     expect(find.text('Entregar práctica'), findsOneWidget);
     expect(find.text('Repasar ejercicios'), findsOneWidget);
     expect(find.text('Preparar exposición'), findsOneWidget);
-    Navigator.of(tester.element(find.text('Entregar práctica'))).pop();
+    await tester.tap(find.text('Entregar práctica').first);
     await tester.pumpAndSettle();
+    expect(find.text('Editar apunte'), findsOneWidget);
+    await tester.enterText(
+        find.byType(TextFormField).first, 'Entregar práctica actualizada');
+    await tester.tap(find.widgetWithText(FilledButton, 'Guardar'));
+    await tester.pumpAndSettle();
+    final updatedTask = await firestore
+        .collection('users')
+        .doc('calendar-student')
+        .collection('tasks')
+        .doc(initialTaskId)
+        .get();
+    expect(updatedTask.data()?['message'], 'Entregar práctica actualizada');
+
     await tester.tapAt(tester.getTopLeft(taskCell) + const Offset(14, 15));
     await tester.pumpAndSettle();
-    expect(find.text('Entregar práctica'), findsOneWidget);
+    expect(find.text('Entregar práctica actualizada'), findsOneWidget);
     expect(find.text('Repasar ejercicios'), findsOneWidget);
     expect(find.text('Preparar exposición'), findsOneWidget);
-    Navigator.of(tester.element(find.text('Entregar práctica'))).pop();
+    Navigator.of(
+      tester.element(find.text('Entregar práctica actualizada')),
+    ).pop();
     await tester.pumpAndSettle();
 
     final sourceTask = find.descendant(
@@ -772,7 +787,8 @@ void main() {
     final saturdayCell =
         find.byKey(ValueKey('calendar-date-${dateKey(saturdayDate)}'));
     await tester.ensureVisible(saturdayCell);
-    await tester.tap(saturdayCell);
+    await tester
+        .tapAt(tester.getTopLeft(saturdayCell) + const Offset(14, 15));
     await tester.pumpAndSettle();
     expect(find.text('No hay tareas para este día.'), findsOneWidget);
     Navigator.of(tester.element(find.text('No hay tareas para este día.')))
@@ -810,6 +826,30 @@ void main() {
       findsOneWidget,
     );
 
+    final createdTask = savedTasks.docs.singleWhere(
+      (document) => document.data()['message'] == 'Repasar apuntes',
+    );
+    await tester
+        .tapAt(tester.getTopLeft(saturdayCell) + const Offset(14, 15));
+    await tester.pumpAndSettle();
+    expect(find.text('Repasar apuntes'), findsOneWidget);
+    final deleteTaskButton = find.byKey(
+      ValueKey('calendar-day-task-delete-${createdTask.id}'),
+    );
+    expect(deleteTaskButton, findsOneWidget);
+    await tester.tap(deleteTaskButton);
+    await tester.pumpAndSettle();
+    expect(find.text('¿Eliminar esta tarea?'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Eliminar'));
+    await tester.pumpAndSettle();
+    final deletedTask = await firestore
+        .collection('users')
+        .doc('calendar-student')
+        .collection('tasks')
+        .doc(createdTask.id)
+        .get();
+    expect(deletedTask.exists, isFalse);
+
     await tester.tap(find.widgetWithText(NavigationDestination, 'Mis clases'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('2º DAM').last);
@@ -820,7 +860,7 @@ void main() {
       find.text('${calendarWeekdays[targetDate.weekday - 1]} · Programación'),
       findsOneWidget,
     );
-    expect(find.text('Entregar práctica'), findsOneWidget);
+    expect(find.text('Entregar práctica actualizada'), findsOneWidget);
   });
 }
 
