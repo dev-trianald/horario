@@ -231,6 +231,23 @@ firebase deploy --only firestore:rules --project TU_PROJECT_ID
   - `flutter build apk --release`: correcto.
   - La APK contiene las etiquetas de Ajustes, Calendario y Usuarios.
 
+#### 2026-11-30 - Barra móvil compacta
+
+- Cambios:
+  - Se redujo el estilo de las etiquetas de navegación móvil para que «Recordatorios» ocupe una sola línea.
+  - Se incrementó la versión a `1.0.2+3` para facilitar la actualización de la APK.
+- Archivos principales:
+  - `lib/screens/home_screen.dart`
+  - `test/home_screen_test.dart`
+  - `pubspec.yaml`
+  - `AGENT.md`
+- Validación:
+  - `flutter test test/home_screen_test.dart --plain-name 'mobile keeps day selection and bottom navigation'`: correcto.
+  - `flutter analyze`: correcto.
+  - `flutter build web`: correcto.
+  - `flutter build apk --release`: correcto.
+  - Firebase Hosting se actualizó correctamente.
+
 ## Requisitos y consideraciones de seguridad
 
 - Cada operación personal debe estar limitada a `users/{uid}`.

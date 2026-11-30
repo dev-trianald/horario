@@ -696,10 +696,12 @@ void main() {
       (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(390, 844);
+    tester.platformDispatcher.textScaleFactorTestValue = 1;
     addTearDown(() async {
       await tester.pumpWidget(const SizedBox.shrink());
       tester.view.resetPhysicalSize();
       tester.view.resetDevicePixelRatio();
+      tester.platformDispatcher.clearTextScaleFactorTestValue();
     });
     await tester.pumpWidget(_app());
     await tester.pumpAndSettle();
@@ -707,6 +709,9 @@ void main() {
 
     expect(find.byType(ChoiceChip), findsNWidgets(5));
     expect(find.byType(NavigationBar), findsOneWidget);
+    final reminderLabel = tester.widget<Text>(find.text('Recordatorios'));
+    expect(reminderLabel.style?.fontSize, 9);
+    expect(reminderLabel.style?.letterSpacing, -0.5);
     await tester.tap(find.text('Lunes'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('schedule-cell-Lunes-0')), findsOneWidget);
