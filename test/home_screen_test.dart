@@ -184,6 +184,10 @@ void main() {
     expect(find.text('Lunes · 28/09/2026'), findsOneWidget);
     expect(
         find.textContaining('Examen · Apunte para compartir'), findsOneWidget);
+    expect(
+        find.byKey(const ValueKey('member-calendar-app-icon')), findsOneWidget);
+    expect(find.byIcon(Icons.checklist_rounded), findsWidgets);
+    expect(find.byIcon(Icons.school_outlined), findsWidgets);
 
     final sharedTask = find.text('Lunes · Apunte para compartir');
     expect(sharedTask, findsOneWidget);

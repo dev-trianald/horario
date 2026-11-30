@@ -1216,19 +1216,14 @@ class _HomeScreenState extends State<HomeScreen> {
               children: [
                 Row(
                   children: [
-                    Container(
-                      width: 42,
-                      height: 42,
-                      decoration: BoxDecoration(
-                        color: Theme.of(context)
-                            .colorScheme
-                            .primary
-                            .withValues(alpha: 0.14),
-                        borderRadius: BorderRadius.circular(13),
-                      ),
-                      child: Icon(
-                        Icons.calendar_month_rounded,
-                        color: Theme.of(context).colorScheme.primary,
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(13),
+                      child: Image.asset(
+                        'icons/icon-192.png',
+                        key: const ValueKey('member-calendar-app-icon'),
+                        width: 42,
+                        height: 42,
+                        fit: BoxFit.cover,
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -1386,15 +1381,19 @@ class _HomeScreenState extends State<HomeScreen> {
                                 ? colors.primaryContainer
                                 : isToday
                                     ? colors.primary.withValues(alpha: 0.08)
-                                    : Colors.transparent,
+                                    : isCurrentMonth
+                                        ? colors.surfaceContainerLowest
+                                        : colors.surfaceContainerLow,
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(12),
                               side: BorderSide(
                                 color: isSelected
                                     ? colors.primary
                                     : isToday
-                                        ? colors.primary.withValues(alpha: 0.5)
-                                        : Colors.transparent,
+                                        ? colors.primary.withValues(alpha: 0.65)
+                                        : colors.outlineVariant
+                                            .withValues(alpha: 0.7),
+                                width: isSelected ? 1.5 : 0.7,
                               ),
                             ),
                             clipBehavior: Clip.antiAlias,
@@ -1434,7 +1433,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                           const BoxConstraints(minWidth: 18),
                                       height: 14,
                                       padding: const EdgeInsets.symmetric(
-                                          horizontal: 4),
+                                          horizontal: 3),
                                       alignment: Alignment.center,
                                       decoration: BoxDecoration(
                                         color: isSelected
@@ -1443,18 +1442,40 @@ class _HomeScreenState extends State<HomeScreen> {
                                                 .withValues(alpha: 0.16),
                                         borderRadius: BorderRadius.circular(8),
                                       ),
-                                      child: Text(
-                                        '${tasks.length}',
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .labelSmall
-                                            ?.copyWith(
-                                              height: 1,
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          if (tasks.any((task) => !task.isExam))
+                                            Icon(
+                                              Icons.checklist_rounded,
+                                              size: 10,
                                               color: isSelected
                                                   ? colors.onPrimary
                                                   : colors.primary,
-                                              fontWeight: FontWeight.w800,
                                             ),
+                                          if (tasks.any((task) => task.isExam))
+                                            Icon(
+                                              Icons.school_outlined,
+                                              size: 10,
+                                              color: isSelected
+                                                  ? colors.onPrimary
+                                                  : colors.tertiary,
+                                            ),
+                                          const SizedBox(width: 2),
+                                          Text(
+                                            '${tasks.length}',
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .labelSmall
+                                                ?.copyWith(
+                                                  height: 1,
+                                                  color: isSelected
+                                                      ? colors.onPrimary
+                                                      : colors.primary,
+                                                  fontWeight: FontWeight.w800,
+                                                ),
+                                          ),
+                                        ],
                                       ),
                                     )
                                   else
