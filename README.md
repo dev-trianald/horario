@@ -50,7 +50,26 @@ cp -an /tmp/taskdam-platforms/android /tmp/taskdam-platforms/ios /tmp/taskdam-pl
 
 No pongas credenciales de cuentas de servicio en la app. La seguridad depende de Firebase Authentication y las reglas de Firestore. Los usuarios y apuntes que ya están en Supabase permanecen allí; hay que crear las cuentas de nuevo en Firebase y exportar/importar los apuntes por separado si quieres conservarlos.
 
-En Linux, compilar iOS requiere macOS y Xcode; Android necesita Android Studio/SDK. La app Flutter no puede usar Firebase Authentication ni Cloud Firestore en Linux porque esos plugins no ofrecen soporte nativo para esta plataforma; para usar todas las funciones, abre la [versión web](https://horario-eba89.web.app/).
+En Linux, compilar iOS requiere macOS y Xcode; Android necesita Android Studio/SDK. Linux usa Firebase Authentication y Cloud Firestore mediante sus API REST y comparte el mismo proyecto y las mismas reglas de seguridad que Web y Android.
+
+### Ejecutar la aplicación nativa en Linux
+
+Instala `libsecret-1-dev` para compilar y `libsecret-1-0` para ejecutar. La sesión de escritorio debe proporcionar un servicio Secret Service/keyring activo para guardar de forma segura el token de renovación de Firebase. En Ubuntu/Debian:
+
+```sh
+sudo apt install libsecret-1-dev libsecret-1-0
+flutter pub get
+flutter build linux --release
+```
+
+Inicia la aplicación con `build/linux/x64/release/bundle/taskdam`. El acceso por correo y contraseña funciona con la configuración Firebase Web de `lib/firebase_options.dart`. Para Google Sign-In o Google Calendar, crea un OAuth Client ID de tipo **Desktop app** en el mismo proyecto de Google Cloud y compila pasando su ID público:
+
+```sh
+flutter build linux --release \
+  --dart-define=GOOGLE_DESKTOP_CLIENT_ID=TU_CLIENT_ID_DESKTOP
+```
+
+Google Calendar requiere además habilitar Calendar API y autorizar el permiso `calendar.events` en la pantalla de consentimiento. La aplicación abre el navegador y recibe el callback OAuth en un puerto loopback local; no necesita un secreto OAuth incrustado. Linux requiere conexión a Internet para autenticar y sincronizar datos.
 
 ### Publicar Flutter en Firebase Hosting
 

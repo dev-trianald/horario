@@ -1,12 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:intl/intl.dart';
-import 'package:google_sign_in/google_sign_in.dart';
 
 import '../data/schedule.dart';
 import '../models/schedule_class.dart';
 import '../models/task.dart';
+import '../services/app_auth_service.dart';
 
 class ClassDraft {
   const ClassDraft(this.name, {this.scheduleTemplateId, this.accessCode});
@@ -857,9 +855,9 @@ class _ReminderEditorSheetState extends State<ReminderEditorSheet> {
 }
 
 class AuthSheet extends StatefulWidget {
-  const AuthSheet({super.key, required this.auth});
+  const AuthSheet({super.key, required this.authService});
 
-  final FirebaseAuth auth;
+  final AppAuthService authService;
 
   @override
   State<AuthSheet> createState() => _AuthSheetState();
@@ -888,18 +886,18 @@ class _AuthSheetState extends State<AuthSheet> {
     });
     try {
       if (_createAccount) {
-        await widget.auth.createUserWithEmailAndPassword(
-          email: _emailController.text.trim(),
-          password: _passwordController.text,
+        await widget.authService.createUserWithEmailAndPassword(
+          _emailController.text.trim(),
+          _passwordController.text,
         );
       } else {
-        await widget.auth.signInWithEmailAndPassword(
-          email: _emailController.text.trim(),
-          password: _passwordController.text,
+        await widget.authService.signInWithEmailAndPassword(
+          _emailController.text.trim(),
+          _passwordController.text,
         );
       }
       if (mounted) Navigator.pop(context);
-    } on FirebaseAuthException catch (error) {
+    } on AppAuthException catch (error) {
       if (mounted) setState(() => _feedback = _authErrorMessage(error));
     } catch (_) {
       if (mounted) {
@@ -917,31 +915,9 @@ class _AuthSheetState extends State<AuthSheet> {
       _feedback = null;
     });
     try {
-      final provider = GoogleAuthProvider();
-      if (kIsWeb) {
-        await widget.auth.signInWithPopup(provider);
-      } else {
-        final googleSignIn = GoogleSignIn(
-          scopes: ['email'],
-          serverClientId:
-              '470468226376-o007efsf7me1b2vrodcqb9kh3mf0tgvm.apps.googleusercontent.com',
-        );
-        final account = await googleSignIn.signIn();
-        if (account == null) return;
-        final authentication = await account.authentication;
-        final idToken = authentication.idToken;
-        if (idToken == null) {
-          throw StateError('Google no devolvió un token de acceso.');
-        }
-        await widget.auth.signInWithCredential(
-          GoogleAuthProvider.credential(
-            idToken: idToken,
-            accessToken: authentication.accessToken,
-          ),
-        );
-      }
+      await widget.authService.signInWithGoogle();
       if (mounted) Navigator.pop(context);
-    } on FirebaseAuthException catch (error) {
+    } on AppAuthException catch (error) {
       if (mounted) setState(() => _feedback = _authErrorMessage(error));
     } catch (error) {
       if (mounted) {
@@ -1048,7 +1024,7 @@ class _AuthSheetState extends State<AuthSheet> {
       );
 }
 
-String _authErrorMessage(FirebaseAuthException error) => switch (error.code) {
+String _authErrorMessage(AppAuthException error) => switch (error.code) {
       'email-already-in-use' => 'Ya existe una cuenta con ese correo.',
       'invalid-email' => 'El correo no tiene un formato válido.',
       'weak-password' => 'La contraseña es demasiado débil.',
@@ -1061,5 +1037,5 @@ String _authErrorMessage(FirebaseAuthException error) => switch (error.code) {
         'Demasiados intentos. Espera un momento e inténtalo de nuevo.',
       'network-request-failed' =>
         'No hay conexión con Firebase. Comprueba la configuración y tu conexión a Internet.',
-      _ => error.message ?? 'No se pudo iniciar sesión.',
+      _ => error.message,
     };

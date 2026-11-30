@@ -1,20 +1,20 @@
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
+import '../services/app_auth_service.dart';
 import '../theme/app_theme.dart';
 import 'edit_sheets.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({
     super.key,
-    required this.auth,
+    required this.authService,
     required this.themeController,
     required this.isCalendarConnected,
     required this.isCalendarBusy,
     required this.onToggleCalendar,
   });
 
-  final FirebaseAuth auth;
+  final AppAuthService authService;
   final AppThemeController themeController;
   final bool Function() isCalendarConnected;
   final bool Function() isCalendarBusy;
@@ -33,7 +33,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      builder: (context) => AuthSheet(auth: widget.auth),
+      builder: (context) => AuthSheet(authService: widget.authService),
     );
   }
 
@@ -57,7 +57,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _signOut() async {
     setState(() => _accountError = null);
     try {
-      await widget.auth.signOut();
+      await widget.authService.signOut();
     } catch (error) {
       if (mounted) {
         setState(() => _accountError = 'No se pudo cerrar sesión: $error');
@@ -83,9 +83,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 Card(
                   child: Padding(
                     padding: const EdgeInsets.all(16),
-                    child: StreamBuilder<User?>(
-                      stream: widget.auth.authStateChanges(),
-                      initialData: widget.auth.currentUser,
+                    child: StreamBuilder<AppUser?>(
+                      stream: widget.authService.authStateChanges(),
+                      initialData: widget.authService.currentUser,
                       builder: (context, snapshot) {
                         if (snapshot.hasError) {
                           return Text(

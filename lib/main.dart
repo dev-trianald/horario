@@ -3,19 +3,49 @@ import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter/foundation.dart'
-    show defaultTargetPlatform, TargetPlatform;
+    show defaultTargetPlatform, kIsWeb, TargetPlatform;
 
 import 'firebase_options.dart';
 import 'screens/home_screen.dart';
+import 'services/app_auth_service.dart';
+import 'services/firebase_rest_auth_service.dart';
+import 'services/firestore_rest_task_service.dart';
+import 'services/task_repository.dart';
 import 'theme/app_theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  final isLinux = !kIsWeb && defaultTargetPlatform == TargetPlatform.linux;
   var firebaseConfigured = false;
   String? configurationError;
+  AppAuthService? authService;
+  TaskRepository? taskRepository;
 
   try {
+    if (isLinux) {
+      final options = DefaultFirebaseOptions.web;
+      final auth = FirebaseRestAuthService(
+        apiKey: options.apiKey,
+        tokenStore: SecureAuthTokenStore(const FlutterSecureStorage()),
+        googleDesktopClientId:
+            const String.fromEnvironment('GOOGLE_DESKTOP_CLIENT_ID'),
+      );
+      taskRepository = FirestoreRestTaskService(
+        projectId: options.projectId,
+        auth: auth,
+      );
+      await auth.restoreSession();
+      authService = auth;
+      runApp(TaskDamApp(
+        firebaseConfigured: false,
+        authService: authService,
+        taskRepository: taskRepository,
+      ));
+      return;
+    }
+
     final options = DefaultFirebaseOptions.currentPlatform;
     firebaseConfigured = options.apiKey.isNotEmpty &&
         options.appId.isNotEmpty &&
@@ -34,6 +64,8 @@ Future<void> main() async {
   runApp(TaskDamApp(
     firebaseConfigured: firebaseConfigured,
     configurationError: configurationError,
+    authService: authService,
+    taskRepository: taskRepository,
   ));
 }
 
@@ -42,10 +74,14 @@ class TaskDamApp extends StatefulWidget {
     super.key,
     required this.firebaseConfigured,
     this.configurationError,
+    this.authService,
+    this.taskRepository,
   });
 
   final bool firebaseConfigured;
   final String? configurationError;
+  final AppAuthService? authService;
+  final TaskRepository? taskRepository;
 
   @override
   State<TaskDamApp> createState() => _TaskDamAppState();
@@ -74,13 +110,19 @@ class _TaskDamAppState extends State<TaskDamApp> {
         title: 'TaskDAM',
         debugShowCheckedModeBanner: false,
         theme: _themeController.themeData,
-        home: widget.firebaseConfigured
+        home: widget.authService != null && widget.taskRepository != null
             ? HomeScreen(
-                auth: FirebaseAuth.instance,
-                firestore: FirebaseFirestore.instance,
+                authService: widget.authService,
+                taskRepository: widget.taskRepository,
                 themeController: _themeController,
               )
-            : ConfigurationPage(error: widget.configurationError),
+            : widget.firebaseConfigured
+                ? HomeScreen(
+                    auth: FirebaseAuth.instance,
+                    firestore: FirebaseFirestore.instance,
+                    themeController: _themeController,
+                  )
+                : ConfigurationPage(error: widget.configurationError),
       ),
     );
   }
@@ -110,11 +152,14 @@ class ConfigurationPage extends StatelessWidget {
                   const SizedBox(height: 12),
                   if (defaultTargetPlatform == TargetPlatform.linux) ...[
                     const Text(
-                      'La versión de escritorio para Linux no puede conectarse a Firebase: Firebase Authentication y Cloud Firestore no tienen soporte nativo para Linux en esta app. No se soluciona ejecutando flutterfire configure.',
+                      'No se pudo iniciar la conexión de escritorio. Comprueba la instalación de libsecret y vuelve a iniciar la aplicación.',
                     ),
-                    const SizedBox(height: 12),
-                    const Text('Mientras tanto, puedes usar la versión web:'),
-                    const SelectableText('https://horario-eba89.web.app/'),
+                    if (error != null) ...[
+                      const SizedBox(height: 12),
+                      Text(error!,
+                          style: TextStyle(
+                              color: Theme.of(context).colorScheme.error)),
+                    ],
                   ] else ...[
                     const Text(
                       'Configura Firebase ejecutando flutterfire configure desde la raíz del proyecto. El asistente generará las opciones necesarias para web, Android e iOS.',

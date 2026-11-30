@@ -4,8 +4,9 @@ import 'package:firebase_auth/firebase_auth.dart';
 import '../data/schedule.dart';
 import '../models/schedule_class.dart';
 import '../models/task.dart';
+import 'task_repository.dart';
 
-class TaskService {
+class TaskService implements TaskRepository {
   TaskService(this._firestore, this._auth);
 
   final FirebaseFirestore _firestore;
@@ -32,6 +33,7 @@ class TaskService {
     return _firestore.collection('users').doc(_userId).collection(name);
   }
 
+  @override
   Future<List<ScheduleClass>> loadClasses() async {
     final memberships = await _userCollection('classes')
         .orderBy('created_at', descending: true)
@@ -55,6 +57,7 @@ class TaskService {
     return classes.whereType<ScheduleClass>().toList();
   }
 
+  @override
   Future<String> createClass(String name, String accessCode,
       {ScheduleClass? scheduleTemplate}) async {
     final normalizedCode = _normalizeAccessCode(accessCode);
@@ -102,6 +105,7 @@ class TaskService {
     return classDocument.id;
   }
 
+  @override
   Future<String> joinClass(String accessCode) async {
     final normalizedCode = _normalizeAccessCode(accessCode);
     if (!RegExp(r'^[A-Z0-9]{6,12}$').hasMatch(normalizedCode)) {
@@ -130,10 +134,12 @@ class TaskService {
     return classId!;
   }
 
+  @override
   Future<void> renameClass(String classId, String name) async {
     await (await _classDocument(classId)).update({'name': name});
   }
 
+  @override
   Future<void> deleteClass(String classId) async {
     final batch = _firestore.batch();
     batch.delete(_userCollection('classes').doc(classId));
@@ -141,6 +147,7 @@ class TaskService {
     await batch.commit();
   }
 
+  @override
   Future<List<ClassMember>> loadClassMembers(String classId) async {
     await _ensureClassMember(classId);
     final memberCollection = _sharedClass(classId).collection('members');
@@ -165,6 +172,7 @@ class TaskService {
     });
   }
 
+  @override
   Future<List<TaskItem>> loadMemberTasks({
     required String classId,
     required String memberId,
@@ -183,6 +191,7 @@ class TaskService {
         .toList();
   }
 
+  @override
   Future<List<ReminderItem>> loadMemberReminders({
     required String classId,
     required String memberId,
@@ -202,6 +211,7 @@ class TaskService {
         .toList();
   }
 
+  @override
   Future<void> createSchedule(String classId) async {
     final classItem = await _loadScheduleClass(classId);
     await _savePersonalSchedule(
@@ -250,6 +260,7 @@ class TaskService {
 
   String _normalizeAccessCode(String value) => value.trim().toUpperCase();
 
+  @override
   Future<String> saveSubject({
     required String classId,
     required String name,
@@ -280,6 +291,7 @@ class TaskService {
     return subjectId;
   }
 
+  @override
   Future<void> updateSubject({
     required String classId,
     required String subjectId,
@@ -310,6 +322,7 @@ class TaskService {
     );
   }
 
+  @override
   Future<void> setScheduleCell({
     required String classId,
     required String day,
@@ -333,6 +346,7 @@ class TaskService {
     );
   }
 
+  @override
   Future<void> moveScheduleCell({
     required String classId,
     required String fromDay,
@@ -361,6 +375,7 @@ class TaskService {
     );
   }
 
+  @override
   Future<void> updateScheduleTimes({
     required String classId,
     required List<String> times,
@@ -378,6 +393,7 @@ class TaskService {
     );
   }
 
+  @override
   Future<List<TaskItem>> loadTasks() async {
     final snapshot = await _userCollection('tasks')
         .orderBy('created_at', descending: true)
@@ -390,6 +406,7 @@ class TaskService {
         .toList();
   }
 
+  @override
   Future<List<ReminderItem>> loadReminders() async {
     final snapshot = await _userCollection('reminders')
         .orderBy('created_at', descending: true)
@@ -409,6 +426,7 @@ class TaskService {
     return null;
   }
 
+  @override
   Future<String> saveTask({
     String? id,
     required String day,
@@ -440,14 +458,17 @@ class TaskService {
     }
   }
 
+  @override
   Future<void> setTaskCompleted(String id, bool completed) async {
     await _userCollection('tasks').doc(id).update({'completed': completed});
   }
 
+  @override
   Future<void> deleteTask(String id) async {
     await _userCollection('tasks').doc(id).delete();
   }
 
+  @override
   Future<void> saveReminder({
     String? id,
     required String subject,
@@ -469,10 +490,12 @@ class TaskService {
     }
   }
 
+  @override
   Future<void> setReminderCompleted(String id, bool completed) async {
     await _userCollection('reminders').doc(id).update({'completed': completed});
   }
 
+  @override
   Future<void> deleteReminder(String id) async {
     await _userCollection('reminders').doc(id).delete();
   }
