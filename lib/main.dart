@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
@@ -6,6 +8,7 @@ import 'package:flutter/foundation.dart'
 
 import 'firebase_options.dart';
 import 'screens/home_screen.dart';
+import 'theme/app_theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -34,7 +37,7 @@ Future<void> main() async {
   ));
 }
 
-class TaskDamApp extends StatelessWidget {
+class TaskDamApp extends StatefulWidget {
   const TaskDamApp({
     super.key,
     required this.firebaseConfigured,
@@ -45,55 +48,40 @@ class TaskDamApp extends StatelessWidget {
   final String? configurationError;
 
   @override
-  Widget build(BuildContext context) {
-    const ink = Color(0xFF172124);
-    const surface = Color(0xFF222E31);
-    final colorScheme = ColorScheme.fromSeed(
-      seedColor: const Color(0xFF46C4B2),
-      brightness: Brightness.dark,
-      surface: surface,
-    );
+  State<TaskDamApp> createState() => _TaskDamAppState();
+}
 
-    return MaterialApp(
-      title: 'TaskDAM',
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        useMaterial3: true,
-        colorScheme: colorScheme,
-        scaffoldBackgroundColor: ink,
-        appBarTheme: const AppBarTheme(
-          backgroundColor: ink,
-          foregroundColor: Color(0xFFF3F5F3),
-          surfaceTintColor: Colors.transparent,
-        ),
-        cardTheme: const CardThemeData(
-          color: surface,
-          elevation: 0,
-          margin: EdgeInsets.zero,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.all(Radius.circular(8)),
-            side: BorderSide(color: Color(0xFF344246)),
-          ),
-        ),
-        inputDecorationTheme: InputDecorationTheme(
-          filled: true,
-          fillColor: surface,
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.all(Radius.circular(8)),
-            borderSide: BorderSide(color: Color(0xFF46565A)),
-          ),
-          enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.all(Radius.circular(8)),
-            borderSide: BorderSide(color: Color(0xFF46565A)),
-          ),
-        ),
+class _TaskDamAppState extends State<TaskDamApp> {
+  final AppThemeController _themeController = AppThemeController();
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_themeController.load());
+  }
+
+  @override
+  void dispose() {
+    _themeController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _themeController,
+      builder: (context, _) => MaterialApp(
+        title: 'TaskDAM',
+        debugShowCheckedModeBanner: false,
+        theme: _themeController.themeData,
+        home: widget.firebaseConfigured
+            ? HomeScreen(
+                auth: FirebaseAuth.instance,
+                firestore: FirebaseFirestore.instance,
+                themeController: _themeController,
+              )
+            : ConfigurationPage(error: widget.configurationError),
       ),
-      home: firebaseConfigured
-          ? HomeScreen(
-              auth: FirebaseAuth.instance,
-              firestore: FirebaseFirestore.instance,
-            )
-          : ConfigurationPage(error: configurationError),
     );
   }
 }
@@ -114,8 +102,8 @@ class ConfigurationPage extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Icon(Icons.calendar_month,
-                      size: 42, color: Color(0xFF46C4B2)),
+                  Icon(Icons.calendar_month,
+                      size: 42, color: Theme.of(context).colorScheme.primary),
                   const SizedBox(height: 20),
                   Text('TaskDAM',
                       style: Theme.of(context).textTheme.headlineMedium),

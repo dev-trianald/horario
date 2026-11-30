@@ -31,8 +31,10 @@ La aplicación se publica como Flutter Web y Android desde el mismo código de `
 
 ## Mapa del repositorio
 
-- `lib/main.dart`: inicialización de Firebase, tema global y selección de la pantalla principal o la página de configuración.
-- `lib/screens/home_screen.dart`: pantalla principal, calendario mensual, horarios, clases, tareas, recordatorios, cuenta y acciones de Google Calendar.
+- `lib/main.dart`: inicialización de Firebase, tema global seleccionable y selección de la pantalla principal o la página de configuración.
+- `lib/screens/home_screen.dart`: pantalla principal, calendario mensual, horarios, clases, tareas, recordatorios y navegación a Ajustes.
+- `lib/screens/settings_screen.dart`: gestión de cuenta, conexión de Google Calendar y selección de colores del tema.
+- `lib/theme/app_theme.dart`: paletas disponibles, persistencia de la selección y configuración global de `ThemeData`.
 - `lib/screens/edit_sheets.dart`: hojas modales para clases, códigos de acceso, asignaturas, horarios, tareas, recordatorios y autenticación.
 - `lib/services/task_service.dart`: acceso a Firestore, clases compartidas, horarios, tareas y recordatorios.
 - `lib/services/google_calendar_service.dart`: autorización y sincronización de tareas como eventos de Google Calendar.
@@ -175,6 +177,26 @@ firebase deploy --only firestore:rules --project TU_PROJECT_ID
   - `flutter test test/home_screen_test.dart --plain-name 'class users can add a member tasks and reminders to their schedule'`: correcto.
   - `flutter analyze`: correcto.
   - `flutter test`: quedan fallos en pruebas no relacionadas con este cambio (dos aserciones de `task_service_test.dart` y un overflow del calendario independiente existente).
+
+#### 2026-11-30 - Ajustes y temas
+
+- Cambios:
+  - El acceso de la barra superior abre Ajustes, que reúne el inicio/cierre de sesión y la conexión con Google Calendar.
+  - Se puede elegir entre cinco colores principales; la selección se guarda en el dispositivo y se aplica globalmente.
+  - La misma implementación compartida se usa en Web y Android.
+- Archivos principales:
+  - `lib/main.dart`
+  - `lib/screens/home_screen.dart`
+  - `lib/screens/settings_screen.dart`
+  - `lib/theme/app_theme.dart`
+  - `test/settings_screen_test.dart`
+  - `AGENT.md`
+- Validación:
+  - `flutter test test/settings_screen_test.dart test/home_screen_test.dart`: correcto.
+  - `flutter analyze`: correcto.
+  - `flutter build web`: correcto.
+  - `flutter build apk --release`: correcto.
+  - Firebase Hosting se desplegó correctamente en `https://horario-eba89.web.app/`.
 
 ## Requisitos y consideraciones de seguridad
 

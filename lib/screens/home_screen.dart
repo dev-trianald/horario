@@ -12,7 +12,9 @@ import '../models/schedule_class.dart';
 import '../models/task.dart';
 import '../services/google_calendar_service.dart';
 import '../services/task_service.dart';
+import '../theme/app_theme.dart';
 import 'edit_sheets.dart';
+import 'settings_screen.dart';
 
 const _desktopTimeColumnWidth = 104.0;
 const _offlineSchedulePreferenceKey = 'taskdam_offline_schedule_v1';
@@ -22,10 +24,12 @@ class HomeScreen extends StatefulWidget {
     super.key,
     required this.auth,
     required this.firestore,
+    this.themeController,
   });
 
   final FirebaseAuth auth;
   final FirebaseFirestore firestore;
+  final AppThemeController? themeController;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -57,6 +61,8 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _showOfflineSchedule = false;
   int _homeTab = 0;
   int _tab = 0;
+  late final AppThemeController _fallbackThemeController =
+      AppThemeController();
   int _selectedDay = (DateTime.now().weekday - 1).clamp(0, 4).toInt();
   DateTime _calendarMonth = DateTime(DateTime.now().year, DateTime.now().month);
   DateTime _calendarSelectedDate =
@@ -123,6 +129,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void dispose() {
     _authSubscription?.cancel();
+    if (widget.themeController == null) _fallbackThemeController.dispose();
     super.dispose();
   }
 
@@ -487,53 +494,27 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _showAccount() async {
+    if (_user != null) return;
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      builder: (context) => _user == null
-          ? AuthSheet(auth: widget.auth)
-          : SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(24, 8, 24, 28),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Tu cuenta',
-                        style: Theme.of(context).textTheme.titleLarge),
-                    const SizedBox(height: 8),
-                    Text(_user?.email ?? ''),
-                    const SizedBox(height: 20),
-                    FilledButton.tonalIcon(
-                      onPressed: _calendarBusy
-                        ? null
-                        : () {
-                          Navigator.pop(context);
-                          unawaited(_toggleGoogleCalendar());
-                        },
-                      icon: Icon(_calendarService.isConnected
-                        ? Icons.event_busy_outlined
-                        : Icons.calendar_month_outlined),
-                      label: Text(_calendarBusy
-                        ? 'Conectando Calendar…'
-                        : _calendarService.isConnected
-                          ? 'Desconectar Google Calendar'
-                          : 'Conectar Google Calendar'),
-                    ),
-                    const SizedBox(height: 12),
-                    FilledButton.tonalIcon(
-                      onPressed: () async {
-                        Navigator.pop(context);
-                        await widget.auth.signOut();
-                      },
-                      icon: const Icon(Icons.logout),
-                      label: const Text('Cerrar sesión'),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+      builder: (context) => AuthSheet(auth: widget.auth),
+    );
+  }
+
+  Future<void> _openSettings() async {
+    final themeController = widget.themeController ?? _fallbackThemeController;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (context) => SettingsScreen(
+          auth: widget.auth,
+          themeController: themeController,
+          isCalendarConnected: () => _calendarService.isConnected,
+          isCalendarBusy: () => _calendarBusy,
+          onToggleCalendar: _toggleGoogleCalendar,
+        ),
+      ),
     );
   }
 
@@ -973,10 +954,9 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
           IconButton(
-            tooltip: _user == null ? 'Iniciar sesión' : 'Cuenta',
-            onPressed: _showAccount,
-            icon: Icon(
-                _user == null ? Icons.person_outline : Icons.account_circle),
+            tooltip: 'Ajustes',
+            onPressed: _openSettings,
+            icon: const Icon(Icons.settings_outlined),
           ),
           const SizedBox(width: 6),
         ],
@@ -1867,8 +1847,8 @@ class _HomeScreenState extends State<HomeScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.calendar_month_outlined,
-                  size: 42, color: Color(0xFF46C4B2)),
+              Icon(Icons.calendar_month_outlined,
+                  size: 42, color: Theme.of(context).colorScheme.primary),
               const SizedBox(height: 14),
               Text('Aún no hay horario',
                   style: Theme.of(context).textTheme.titleLarge),
@@ -3372,8 +3352,8 @@ class _SignInPrompt extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.lock_outline,
-                  size: 40, color: Color(0xFF46C4B2)),
+              Icon(Icons.lock_outline,
+                  size: 40, color: Theme.of(context).colorScheme.primary),
               const SizedBox(height: 14),
               Text('Tus apuntes, solo para ti',
                   style: Theme.of(context).textTheme.titleLarge),
@@ -3411,7 +3391,8 @@ class _DesktopSignInPrompt extends StatelessWidget {
                       .titleMedium
                       ?.copyWith(fontWeight: FontWeight.w700)),
               const SizedBox(height: 10),
-              const Icon(Icons.lock_outline, color: Color(0xFF46C4B2)),
+              Icon(Icons.lock_outline,
+                  color: Theme.of(context).colorScheme.primary),
               const SizedBox(height: 8),
               const Text('Inicia sesión para consultar y guardar tus apuntes.',
                   textAlign: TextAlign.center),
@@ -3671,7 +3652,8 @@ class _ReminderCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => _AccentCard(
-        color: subjectColors[reminder.subject] ?? const Color(0xFF46C4B2),
+        color: subjectColors[reminder.subject] ??
+            Theme.of(context).colorScheme.primary,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(12, 8, 8, 12),
           child: Column(
