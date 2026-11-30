@@ -1105,7 +1105,7 @@ class _HomeScreenState extends State<HomeScreen> {
         ((lastDay.difference(gridStart).inDays + 1 + 6) ~/ 7) * 7;
     final rows = visibleDays ~/ 7;
     final screenWidth = MediaQuery.sizeOf(context).width;
-    final dayCellHeight = screenWidth < 700 ? 58.0 : 76.0;
+    final dayCellHeight = screenWidth < 700 ? 54.0 : 72.0;
     const maxVisibleDayTasks = 1;
     final selectedDateKey = dateKey(_memberCalendarSelectedDate);
     final tasksByDate = <String, List<TaskItem>>{};
