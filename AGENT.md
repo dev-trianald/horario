@@ -47,6 +47,7 @@ La aplicación se publica como Flutter Web y Android desde el mismo código de `
 
 ## Convenciones de código
 
+- Toda funcionalidad disponible en la versión web debe estar también en Android, con el mismo comportamiento, capacidades y resultado. No se considera terminado ni se publica un cambio web si falta su equivalente en Android; validar ambos targets en cada cambio.
 - Mantener el estilo existente de Flutter/Dart y usar `dart format`.
 - Ejecutar `flutter analyze` después de cambios Dart y corregir diagnósticos relacionados.
 - Añadir o actualizar pruebas dentro de `test/` para comportamientos nuevos o corregidos.
