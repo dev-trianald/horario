@@ -3,6 +3,7 @@ import 'package:firebase_auth_mocks/firebase_auth_mocks.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:taskdam/data/schedule.dart';
 import 'package:taskdam/models/schedule_class.dart';
 import 'package:taskdam/models/task.dart';
@@ -11,6 +12,7 @@ import 'package:taskdam/screens/home_screen.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  setUp(() => SharedPreferences.setMockInitialValues({}));
 
   testWidgets('signed-out class home opens social sign-in options',
       (tester) async {
@@ -29,6 +31,86 @@ void main() {
 
     expect(find.text('Continuar con Google'), findsOneWidget);
     expect(find.text('o con correo electrónico'), findsOneWidget);
+  });
+
+  testWidgets('shows the saved timetable read-only after signing out',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+    final firestore = FakeFirebaseFirestore();
+    final auth = MockFirebaseAuth(
+      signedIn: true,
+      mockUser: MockUser(uid: 'offline-student', email: 'student@example.com'),
+    );
+    final service = TaskService(firestore, auth);
+    await service.createClass(
+      '2º DAM',
+      'OFFLINE1',
+      scheduleTemplate: const ScheduleClass(
+        id: 'offline-template',
+        name: 'Horario',
+        hasSchedule: true,
+        subjects: [
+          ClassSubject(
+            id: 'programacion',
+            name: 'Programación',
+            teacher: 'Lucía',
+            color: '#2787A0',
+          ),
+        ],
+        cells: {'Lunes_0': 'programacion'},
+      ),
+    );
+    await tester.pumpWidget(MaterialApp(
+      home: HomeScreen(auth: auth, firestore: firestore),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('2º DAM').first);
+    await tester.pumpAndSettle();
+    await auth.signOut();
+    await tester.pumpAndSettle();
+
+    expect(find.text('Horario guardado · Solo lectura'), findsOneWidget);
+    expect(find.text('Programación'), findsOneWidget);
+    expect(find.text('Lucía'), findsOneWidget);
+    expect(find.text('Editar horario'), findsNothing);
+    expect(find.text('Crear asignatura'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(MaterialApp(
+      home: HomeScreen(
+        key: const ValueKey('offline-restart'),
+        auth: MockFirebaseAuth(),
+        firestore: firestore,
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Horario guardado · Solo lectura'), findsOneWidget);
+    expect(find.text('Programación'), findsOneWidget);
+    tester.view.physicalSize = const Size(1440, 900);
+    await tester.pumpAndSettle();
+    expect(find.text('Lunes'), findsOneWidget);
+    expect(find.text('Lucía'), findsOneWidget);
+    expect(find.text('Editar horario'), findsNothing);
+
+    await tester.pumpWidget(MaterialApp(
+      home: HomeScreen(
+        key: const ValueKey('different-account'),
+        auth: MockFirebaseAuth(
+          signedIn: true,
+          mockUser: MockUser(uid: 'different-student'),
+        ),
+        firestore: firestore,
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Horario guardado · Solo lectura'), findsNothing);
+    expect(find.text('Programación'), findsNothing);
   });
 
   testWidgets('desktop creates a class and keeps the weekly dashboard',
@@ -787,8 +869,7 @@ void main() {
     final saturdayCell =
         find.byKey(ValueKey('calendar-date-${dateKey(saturdayDate)}'));
     await tester.ensureVisible(saturdayCell);
-    await tester
-        .tapAt(tester.getTopLeft(saturdayCell) + const Offset(14, 15));
+    await tester.tapAt(tester.getTopLeft(saturdayCell) + const Offset(14, 15));
     await tester.pumpAndSettle();
     expect(find.text('No hay tareas para este día.'), findsOneWidget);
     Navigator.of(tester.element(find.text('No hay tareas para este día.')))
@@ -829,8 +910,7 @@ void main() {
     final createdTask = savedTasks.docs.singleWhere(
       (document) => document.data()['message'] == 'Repasar apuntes',
     );
-    await tester
-        .tapAt(tester.getTopLeft(saturdayCell) + const Offset(14, 15));
+    await tester.tapAt(tester.getTopLeft(saturdayCell) + const Offset(14, 15));
     await tester.pumpAndSettle();
     expect(find.text('Repasar apuntes'), findsOneWidget);
     final deleteTaskButton = find.byKey(

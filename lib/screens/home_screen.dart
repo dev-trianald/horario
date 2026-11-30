@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/schedule.dart';
 import '../models/schedule_class.dart';
@@ -13,6 +15,7 @@ import '../services/task_service.dart';
 import 'edit_sheets.dart';
 
 const _desktopTimeColumnWidth = 104.0;
+const _offlineSchedulePreferenceKey = 'taskdam_offline_schedule_v1';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
@@ -39,6 +42,8 @@ class _HomeScreenState extends State<HomeScreen> {
   List<ClassMember> _classMembers = [];
   List<TaskItem> _memberTasks = [];
   List<ReminderItem> _memberReminders = [];
+  ScheduleClass? _offlineSchedule;
+  String? _offlineScheduleOwnerId;
   final Set<String> _addingMemberItems = {};
   final Set<String> _addedMemberItems = {};
   bool _loadingData = false;
@@ -49,6 +54,7 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _showReminderHistory = false;
   bool _showClassMembers = false;
   bool _showStandaloneCalendar = false;
+  bool _showOfflineSchedule = false;
   int _homeTab = 0;
   int _tab = 0;
   int _selectedDay = (DateTime.now().weekday - 1).clamp(0, 4).toInt();
@@ -81,19 +87,37 @@ class _HomeScreenState extends State<HomeScreen> {
     _authSubscription = widget.auth.authStateChanges().listen((user) {
       if (!mounted) return;
       setState(() => _user = user);
-      if (_user == null) {
+      if (user == null) {
         _calendarService.pauseForFirebaseSignOut();
         setState(() {
+          _showStandaloneCalendar = false;
+          _showClassMembers = false;
           _classes = [];
           _selectedClassId = null;
           _tasks = [];
           _reminders = [];
+          _showOfflineSchedule = _offlineSchedule != null;
         });
+        if (_offlineSchedule == null) unawaited(_loadOfflineSchedule());
       } else {
+        setState(() {
+          _showOfflineSchedule = false;
+          if (_offlineScheduleOwnerId != null &&
+              _offlineScheduleOwnerId != user.uid) {
+            _offlineSchedule = null;
+            _offlineScheduleOwnerId = null;
+          }
+        });
+        unawaited(_loadOfflineSchedule());
         unawaited(_loadData());
       }
     });
-    if (_user != null) unawaited(_loadData());
+    if (_user != null) {
+      unawaited(_loadOfflineSchedule());
+      unawaited(_loadData());
+    } else {
+      unawaited(_loadOfflineSchedule());
+    }
   }
 
   @override
@@ -103,7 +127,8 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _loadData() async {
-    if (!mounted || _user == null) return;
+    final user = _user;
+    if (!mounted || user == null) return;
     setState(() => _loadingData = true);
     try {
       final results = await Future.wait([
@@ -111,7 +136,7 @@ class _HomeScreenState extends State<HomeScreen> {
         _service.loadTasks(),
         _service.loadReminders(),
       ]);
-      if (!mounted) return;
+      if (!mounted || _user?.uid != user.uid) return;
       setState(() {
         _classes = results[0] as List<ScheduleClass>;
         _tasks = results[1] as List<TaskItem>;
@@ -125,10 +150,87 @@ class _HomeScreenState extends State<HomeScreen> {
           _calendarClassFilter = '__all__';
         }
       });
+      final selectedSchedule = _classes
+          .where((item) => item.id == _selectedClassId && item.hasSchedule)
+          .firstOrNull;
+      if (selectedSchedule != null) {
+        await _saveOfflineSchedule(selectedSchedule, user.uid);
+      }
     } catch (error) {
       _showMessage('No se pudieron cargar tus datos: $error');
     } finally {
       if (mounted) setState(() => _loadingData = false);
+    }
+  }
+
+  Future<void> _saveOfflineSchedule(
+    ScheduleClass schedule,
+    String userId,
+  ) async {
+    if (!schedule.hasSchedule) return;
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      await preferences.setString(
+        _offlineSchedulePreferenceKey,
+        jsonEncode({
+          'owner_id': userId,
+          'schedule': {
+            'id': schedule.id,
+            'name': schedule.name,
+            'has_schedule': schedule.hasSchedule,
+            'subjects':
+                schedule.subjects.map((subject) => subject.toMap()).toList(),
+            'cells': schedule.cells,
+            'times': schedule.times,
+          },
+        }),
+      );
+      if (!mounted) return;
+      setState(() {
+        _offlineSchedule = schedule;
+        _offlineScheduleOwnerId = userId;
+        if (_user == null) _showOfflineSchedule = true;
+      });
+    } catch (error) {
+      _showMessage('No se pudo guardar una copia local del horario: $error');
+    }
+  }
+
+  Future<void> _loadOfflineSchedule() async {
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      final encodedSchedule =
+          preferences.getString(_offlineSchedulePreferenceKey);
+      if (encodedSchedule == null) return;
+      final cachedData =
+          Map<String, dynamic>.from(jsonDecode(encodedSchedule) as Map);
+      final ownerId = cachedData['owner_id'] as String?;
+      if (ownerId == null) {
+        throw const FormatException('Falta el propietario del horario.');
+      }
+      if (_user != null && _user?.uid != ownerId) {
+        await preferences.remove(_offlineSchedulePreferenceKey);
+        if (mounted) {
+          setState(() {
+            _offlineSchedule = null;
+            _offlineScheduleOwnerId = null;
+          });
+        }
+        return;
+      }
+      final schedule = ScheduleClass.fromMap(
+        Map<String, dynamic>.from(cachedData['schedule'] as Map),
+      );
+      if (!schedule.hasSchedule) return;
+      if (!mounted) return;
+      setState(() {
+        _offlineSchedule = schedule;
+        _offlineScheduleOwnerId = ownerId;
+        if (_user == null) _showOfflineSchedule = true;
+      });
+    } catch (error) {
+      _showMessage(
+          'No se pudo leer el horario guardado en este dispositivo: $error');
     }
   }
 
@@ -763,28 +865,35 @@ class _HomeScreenState extends State<HomeScreen> {
     final activeClass = _selectedClass;
     return Scaffold(
       appBar: AppBar(
-        leading: activeClass == null
-            ? null
-            : IconButton(
-                tooltip: _showStandaloneCalendar || _showClassMembers
-                    ? 'Volver a la clase'
-                    : 'Volver a mis clases',
-                onPressed: () => setState(() {
-                  if (_showStandaloneCalendar) {
-                    _showStandaloneCalendar = false;
-                  } else if (_showClassMembers) {
-                    _showClassMembers = false;
-                    _selectedMemberId = null;
-                    _tab = 0;
-                  } else {
-                    _selectedClassId = null;
-                    _editingSchedule = false;
-                    _homeTab = 0;
-                    _tab = 0;
-                  }
-                }),
+        leading: _showOfflineSchedule
+            ? IconButton(
+                tooltip: 'Volver al inicio',
+                onPressed: () =>
+                    setState(() => _showOfflineSchedule = false),
                 icon: const Icon(Icons.arrow_back),
-              ),
+              )
+            : activeClass == null
+                ? null
+                : IconButton(
+                    tooltip: _showStandaloneCalendar || _showClassMembers
+                        ? 'Volver a la clase'
+                        : 'Volver a mis clases',
+                    onPressed: () => setState(() {
+                      if (_showStandaloneCalendar) {
+                        _showStandaloneCalendar = false;
+                      } else if (_showClassMembers) {
+                        _showClassMembers = false;
+                        _selectedMemberId = null;
+                        _tab = 0;
+                      } else {
+                        _selectedClassId = null;
+                        _editingSchedule = false;
+                        _homeTab = 0;
+                        _tab = 0;
+                      }
+                    }),
+                    icon: const Icon(Icons.arrow_back),
+                  ),
         title: Row(
           children: [
             const _TaskDamLogo(size: 38),
@@ -795,9 +904,11 @@ class _HomeScreenState extends State<HomeScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    activeClass == null || _showStandaloneCalendar
-                        ? 'TaskDAM'
-                        : activeClass.name,
+                    _showOfflineSchedule && _offlineSchedule != null
+                        ? _offlineSchedule!.name
+                        : activeClass == null || _showStandaloneCalendar
+                            ? 'TaskDAM'
+                            : activeClass.name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(
@@ -806,18 +917,20 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                   Text(
                     activeClass == null
-                        ? _homeTab == 0
-                            ? 'Mis clases'
-                            : 'Calendario'
+                        ? _showOfflineSchedule
+                            ? 'Horario guardado · Solo lectura'
+                            : _homeTab == 0
+                                ? 'Mis clases'
+                                : 'Calendario'
                         : _showStandaloneCalendar
                             ? 'Calendario'
                             : _showClassMembers || _tab == 3
-                            ? 'Usuarios de la clase'
-                            : !activeClass.hasSchedule
-                                ? 'Configura tu horario'
-                                : isDesktop
-                                    ? 'Horario · Tareas · Recordatorios'
-                                    : titles[_tab],
+                                ? 'Usuarios de la clase'
+                                : !activeClass.hasSchedule
+                                    ? 'Configura tu horario'
+                                    : isDesktop
+                                        ? 'Horario · Tareas · Recordatorios'
+                                        : titles[_tab],
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.labelSmall?.copyWith(
@@ -868,7 +981,9 @@ class _HomeScreenState extends State<HomeScreen> {
           const SizedBox(width: 6),
         ],
       ),
-      body: _showStandaloneCalendar
+      body: _showOfflineSchedule
+          ? _buildOfflineSchedule()
+          : _showStandaloneCalendar
           ? _buildCalendar()
           : activeClass == null
           ? _homeTab == 0
@@ -913,7 +1028,9 @@ class _HomeScreenState extends State<HomeScreen> {
                   label: const Text('Añadir recordatorio'),
                 )
               : null,
-      bottomNavigationBar: activeClass == null
+      bottomNavigationBar: _showOfflineSchedule
+          ? null
+          : activeClass == null
           ? NavigationBar(
               selectedIndex: _homeTab,
               onDestinationSelected: (index) =>
@@ -1662,6 +1779,13 @@ class _HomeScreenState extends State<HomeScreen> {
                         label: const Text('Buscar una clase'),
                       ),
                     ],
+                    if (_user == null && _offlineSchedule != null)
+                      OutlinedButton.icon(
+                        onPressed: () =>
+                            setState(() => _showOfflineSchedule = true),
+                        icon: const Icon(Icons.visibility_outlined),
+                        label: const Text('Ver horario guardado'),
+                      ),
                   ],
                 ),
               ),
@@ -1678,11 +1802,17 @@ class _HomeScreenState extends State<HomeScreen> {
                   Card(
                     clipBehavior: Clip.antiAlias,
                     child: ListTile(
-                      onTap: () => setState(() {
-                        _selectedClassId = classItem.id;
-                        _editingSchedule = false;
-                        _tab = 0;
-                      }),
+                      onTap: () async {
+                        setState(() {
+                          _selectedClassId = classItem.id;
+                          _editingSchedule = false;
+                          _tab = 0;
+                        });
+                        final user = _user;
+                        if (user != null) {
+                          await _saveOfflineSchedule(classItem, user.uid);
+                        }
+                      },
                       leading: const _TaskDamLogo(size: 42),
                       title: Text(classItem.name,
                           style: const TextStyle(fontWeight: FontWeight.w700)),
@@ -1713,6 +1843,23 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
       );
+
+  Widget _buildOfflineSchedule() {
+    final schedule = _offlineSchedule;
+    if (schedule == null || !schedule.hasSchedule) {
+      return _buildClassHome();
+    }
+    if (MediaQuery.sizeOf(context).width >= 1100) {
+      return Padding(
+        padding: const EdgeInsets.all(16),
+        child: _buildWeeklySchedule(
+          classOverride: schedule,
+          readOnly: true,
+        ),
+      );
+    }
+    return _buildSchedule(classOverride: schedule, readOnly: true);
+  }
 
   Widget _buildScheduleSetup() => Center(
         child: Padding(
@@ -1757,16 +1904,35 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
       );
 
-  Widget _buildWeeklySchedule() {
-    final classItem = _selectedClass;
+  Widget _buildWeeklySchedule({
+    ScheduleClass? classOverride,
+    bool readOnly = false,
+  }) {
+    final classItem = classOverride ?? _selectedClass;
     if (classItem == null) return const SizedBox.shrink();
-    if (!classItem.hasSchedule) return _buildScheduleSetup();
+    if (!classItem.hasSchedule) {
+      return readOnly
+          ? const _EmptyState(
+              icon: Icons.calendar_month_outlined,
+              message: 'No hay un horario guardado en este dispositivo.',
+            )
+          : _buildScheduleSetup();
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(8, 4, 8, 12),
-          child: _buildScheduleToolbar(classItem),
+          child: readOnly
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _ScheduleHeading(name: classItem.name),
+                    const SizedBox(height: 4),
+                    const Text('Horario guardado en este dispositivo · Solo lectura'),
+                  ],
+                )
+              : _buildScheduleToolbar(classItem),
         ),
         Expanded(
           child: Column(
@@ -1834,6 +2000,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                         classItem,
                                         day,
                                         row < 3 ? row : row - 1,
+                                        readOnly: readOnly,
                                       ),
                                     ),
                                 ],
@@ -1892,31 +2059,49 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _buildDesktopScheduleCell(
     ScheduleClass classItem,
     String day,
-    int period,
-  ) {
+    int period, {
+      bool readOnly = false,
+    }) {
     final subject = classItem.subjectById(classItem.cells['${day}_$period']);
     if (subject == null) {
       return _EmptyScheduleCell(
         key: ValueKey('schedule-cell-$day-$period'),
-        onTap: () => _assignScheduleCell(day, period),
+        onTap: readOnly ? null : () => _assignScheduleCell(day, period),
       );
     }
     return _WeeklyClassCell(
       subject: subject,
-      onTap: () => _tapScheduleCell(day, period, subject),
-      editing: _editingSchedule,
+      onTap: readOnly ? null : () => _tapScheduleCell(day, period, subject),
+      editing: !readOnly && _editingSchedule,
     );
   }
 
-  Widget _buildSchedule() {
-    final classItem = _selectedClass;
+  Widget _buildSchedule({
+    ScheduleClass? classOverride,
+    bool readOnly = false,
+  }) {
+    final classItem = classOverride ?? _selectedClass;
     if (classItem == null) return const SizedBox.shrink();
-    if (!classItem.hasSchedule) return _buildScheduleSetup();
+    if (!classItem.hasSchedule) {
+      return readOnly
+          ? const _EmptyState(
+              icon: Icons.calendar_month_outlined,
+              message: 'No hay un horario guardado en este dispositivo.',
+            )
+          : _buildScheduleSetup();
+    }
     final day = weekdays[_selectedDay];
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
       children: [
-        _buildScheduleToolbar(classItem),
+        if (readOnly) ...[
+          _ScheduleHeading(name: classItem.name),
+          const Padding(
+            padding: EdgeInsets.only(top: 4, bottom: 12),
+            child: Text('Horario guardado en este dispositivo · Solo lectura'),
+          ),
+        ] else
+          _buildScheduleToolbar(classItem),
         const SizedBox(height: 16),
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
@@ -1940,7 +2125,12 @@ class _HomeScreenState extends State<HomeScreen> {
             const _BreakRow(),
             const SizedBox(height: 8),
           ],
-          _buildMobileScheduleCell(classItem, day, period),
+          _buildMobileScheduleCell(
+            classItem,
+            day,
+            period,
+            readOnly: readOnly,
+          ),
           if (period < 5) const SizedBox(height: 8),
         ],
       ],
@@ -1950,9 +2140,16 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _buildMobileScheduleCell(
     ScheduleClass classItem,
     String day,
-    int period,
-  ) {
+    int period, {
+      bool readOnly = false,
+    }) {
     final subject = classItem.subjectById(classItem.cells['${day}_$period']);
+    if (readOnly) {
+      return _ReadOnlyScheduleRow(
+        time: classItem.times[period],
+        subject: subject,
+      );
+    }
     if (subject == null) {
       return _EmptyScheduleRow(
         key: ValueKey('schedule-cell-$day-$period'),
@@ -2846,7 +3043,7 @@ class _DesktopPanel extends StatelessWidget {
 class _EmptyScheduleCell extends StatelessWidget {
   const _EmptyScheduleCell({super.key, required this.onTap});
 
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -2854,14 +3051,16 @@ class _EmptyScheduleCell extends StatelessWidget {
         child: Material(
           color: const Color(0xFF263235),
           borderRadius: BorderRadius.circular(6),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(6),
-            onTap: onTap,
-            child: Center(
-              child:
-                  Icon(Icons.add, color: Theme.of(context).colorScheme.primary),
-            ),
-          ),
+          child: onTap == null
+              ? const SizedBox.expand()
+              : InkWell(
+                  borderRadius: BorderRadius.circular(6),
+                  onTap: onTap,
+                  child: Center(
+                    child: Icon(Icons.add,
+                        color: Theme.of(context).colorScheme.primary),
+                  ),
+                ),
         ),
       );
 }
@@ -2900,6 +3099,52 @@ class _EmptyScheduleRow extends StatelessWidget {
       );
 }
 
+class _ReadOnlyScheduleRow extends StatelessWidget {
+  const _ReadOnlyScheduleRow({required this.time, required this.subject});
+
+  final String time;
+  final ClassSubject? subject;
+
+  @override
+  Widget build(BuildContext context) => Card(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: Row(
+            children: [
+              SizedBox(
+                width: 100,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Text(time,
+                      style: Theme.of(context).textTheme.labelMedium),
+                ),
+              ),
+              Container(
+                width: 5,
+                height: 34,
+                color: subject == null
+                    ? Theme.of(context).colorScheme.surfaceContainerHighest
+                    : _parseColor(subject!.color),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      subject?.name ?? 'Libre',
+                      style: Theme.of(context).textTheme.titleSmall,
+                    ),
+                    if (subject != null) Text(subject!.teacher),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+}
+
 class _WeeklyClassCell extends StatefulWidget {
   const _WeeklyClassCell({
     required this.subject,
@@ -2908,7 +3153,7 @@ class _WeeklyClassCell extends StatefulWidget {
   });
 
   final ClassSubject subject;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
   final bool editing;
 
   @override
@@ -2925,7 +3170,9 @@ class _WeeklyClassCellState extends State<_WeeklyClassCell> {
     return Padding(
       padding: const EdgeInsets.all(3),
       child: MouseRegion(
-        cursor: SystemMouseCursors.click,
+        cursor: widget.onTap == null
+            ? SystemMouseCursors.basic
+            : SystemMouseCursors.click,
         onEnter: (_) => setState(() => _hovered = true),
         onExit: (_) => setState(() => _hovered = false),
         child: AnimatedContainer(
