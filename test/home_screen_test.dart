@@ -167,7 +167,25 @@ void main() {
     await tester.tap(find.text('owner'));
     await tester.pumpAndSettle();
 
-    final sharedTask = find.textContaining('Apunte para compartir');
+    expect(find.text('Calendario de owner'), findsOneWidget);
+    final today = DateTime.now();
+    final monthDifference =
+        (DateTime(2026, 9).year - today.year) * 12 + 9 - today.month;
+    final monthNavigation = monthDifference < 0
+        ? find.byTooltip('Mes anterior del usuario')
+        : find.byTooltip('Mes siguiente del usuario');
+    for (var month = 0; month < monthDifference.abs(); month++) {
+      await tester.tap(monthNavigation);
+      await tester.pumpAndSettle();
+    }
+    await tester.tap(find
+        .byKey(const ValueKey('member-calendar-date-class-owner-2026-09-28')));
+    await tester.pumpAndSettle();
+    expect(find.text('Lunes · 28/09/2026'), findsOneWidget);
+    expect(
+        find.textContaining('Examen · Apunte para compartir'), findsOneWidget);
+
+    final sharedTask = find.text('Lunes · Apunte para compartir');
     expect(sharedTask, findsOneWidget);
     expect(find.textContaining('Tarea completada compartida'), findsOneWidget);
     expect(find.text('Recordatorio pendiente compartido'), findsOneWidget);

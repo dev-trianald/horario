@@ -1,0 +1,205 @@
+# AGENT.md - Guía de desarrollo y registro de cambios
+
+Este archivo describe el estado actual del proyecto y sirve como registro obligatorio de cambios pasados y futuros. Debe actualizarse en cada tarea de desarrollo que haga cambios en el repositorio.
+
+## Propósito del proyecto
+
+TaskDAM es una aplicación Flutter para el alumnado de 2.º DAM. Permite gestionar:
+
+- Clases y códigos de acceso compartidos.
+- Horarios semanales configurables.
+- Asignaturas, profesores, colores y franjas horarias.
+- Tareas y exámenes vinculados a una semana y un día.
+- Recordatorios sin fecha.
+- Historial de tareas y recordatorios completados.
+- Sincronización opcional con Google Calendar.
+- Acceso mediante Firebase Authentication y datos personales en Cloud Firestore.
+
+La aplicación se publica como Flutter Web y Android desde el mismo código de `lib/`.
+
+## Estado actual
+
+- Rama de trabajo de esta tanda: `cambiosNuevosNoviembre`.
+- El proyecto usa Flutter/Dart y Firebase.
+- Android, iOS, web, Linux, Windows y macOS tienen carpetas de plataforma en el repositorio.
+- Firebase Authentication admite correo/contraseña y Google.
+- Los datos personales se guardan bajo `users/{uid}`.
+- Las clases compartidas se representan con `classes/{classId}`, `class_codes/{accessCode}` y `users/{uid}/classes/{classId}`.
+- La sincronización con Google Calendar conserva el token solo en memoria y requiere volver a conectar tras reiniciar la sesión o recargar.
+- Linux no dispone de soporte nativo en esta aplicación para Firebase Authentication/Cloud Firestore; debe usarse la versión web.
+- Existe `.github/workflows/build-android-apk.yml` para generar APK en las ramas `Restaurar2` y `calendario`.
+
+## Mapa del repositorio
+
+- `lib/main.dart`: inicialización de Firebase, tema global y selección de la pantalla principal o la página de configuración.
+- `lib/screens/home_screen.dart`: pantalla principal, calendario mensual, horarios, clases, tareas, recordatorios, cuenta y acciones de Google Calendar.
+- `lib/screens/edit_sheets.dart`: hojas modales para clases, códigos de acceso, asignaturas, horarios, tareas, recordatorios y autenticación.
+- `lib/services/task_service.dart`: acceso a Firestore, clases compartidas, horarios, tareas y recordatorios.
+- `lib/services/google_calendar_service.dart`: autorización y sincronización de tareas como eventos de Google Calendar.
+- `lib/models/task.dart`: modelos de tareas, recordatorios y ordenación por proximidad de fecha.
+- `lib/models/schedule_class.dart`: modelo de clases, asignaturas, horarios y celdas.
+- `lib/data/schedule.dart`: datos iniciales, asignaturas, profesores, colores, franjas y utilidades de fechas.
+- `firestore.rules`: validación y autorización de Firestore.
+- `test/`: pruebas de servicios, widgets, calendario y ordenación.
+- `supabase/`: esquema antiguo conservado solo como referencia; no sustituye ni configura Firebase.
+- `README.md`: instalación, configuración, despliegue, OAuth y publicación.
+- `.github/workflows/build-android-apk.yml`: construcción y publicación de APK como artefacto.
+
+## Convenciones de código
+
+- Mantener el estilo existente de Flutter/Dart y usar `dart format`.
+- Ejecutar `flutter analyze` después de cambios Dart y corregir diagnósticos relacionados.
+- Añadir o actualizar pruebas dentro de `test/` para comportamientos nuevos o corregidos.
+- Preferir operaciones pequeñas y específicas; no revertir cambios ajenos ni archivos no relacionados.
+- Mantener la separación principal:
+  - UI en `screens/`.
+  - persistencia y reglas de negocio compartidas en `services/`.
+  - estructuras de datos en `models/`.
+  - datos y constantes globales en `data/`.
+- Mantener nombres y textos visibles en español.
+- No incluir secretos OAuth, contraseñas, cuentas de servicio o claves privadas en Dart, HTML o workflows.
+- Cuando cambie el esquema de Firestore, actualizar `TaskService`, los modelos, las reglas y las pruebas correspondientes.
+- Cuando cambie el calendario, comprobar creación, actualización, eliminación, comparación de cuenta y manejo de errores.
+- No marcar Linux como plataforma de Firebase aunque sí pueda compilarse: comprobar el comportamiento documentado en `ConfigurationPage`.
+
+## Flujo de ramas y publicación
+
+- Realizar estos cambios y los siguientes en la rama `cambiosNuevosNoviembre`, salvo que el usuario indique otra rama.
+- Al terminar cada solicitud de cambios, revisar `git status`, añadir los cambios de esa tarea y crear un commit en `cambiosNuevosNoviembre`.
+- No hacer `push` hasta que el usuario confirme explícitamente con «ok».
+- Después de ese «ok», revisar el estado, añadir y commitear cualquier cambio pendiente de esta tanda y publicar la rama con `git push origin cambiosNuevosNoviembre`.
+- No incluir en el `add` archivos preexistentes o ajenos a la tarea. Si `git add .` incluiría archivos ajenos, añadir selectivamente los archivos de la tarea en lugar de incluirlos accidentalmente.
+- Usar mensajes de commit descriptivos e incluir el trailer `Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>`.
+
+## Comandos habituales
+
+```sh
+flutter pub get
+dart format lib test
+flutter analyze
+flutter test
+flutter run -d chrome
+flutter build web
+flutter build apk --release
+```
+
+Para desplegar Hosting:
+
+```sh
+firebase deploy --only hosting --project horario-eba89
+```
+
+Para publicar las reglas:
+
+```sh
+firebase deploy --only firestore:rules --project TU_PROJECT_ID
+```
+
+## Registro histórico de cambios realizados
+
+### Migración y base de la aplicación
+
+- Se migró la aplicación web de Supabase a Firebase.
+- Se migró el modelo de datos Flutter a Cloud Firestore.
+- Se añadió la aplicación Flutter y el andamiaje de plataformas.
+- Se pasó el despliegue web a Flutter Web.
+- Se añadió el panel semanal completo para escritorio y la mejora de la vista de escritorio.
+- Se configuró el acceso por correo/contraseña y Google con Firebase Authentication.
+
+### Clases y horarios
+
+- Se añadió la creación y unión a clases mediante código de acceso.
+- Se añadieron las clases compartidas y el listado de miembros.
+- Se permitió iniciar un horario vacío o copiar asignaturas y franjas de otra clase.
+- Se añadieron asignaturas personalizadas, edición, profesores y colores.
+- Se configuraron horarios editables y horarios por clase.
+- Se añadieron operaciones para asignar, mover y limpiar celdas del horario.
+- Se añadió la carga de tareas y recordatorios de los miembros para compartir la información de una clase.
+
+### Tareas y recordatorios
+
+- Se añadieron tareas vinculadas a asignaturas, semanas y días.
+- Se incorporó la marca de examen y el guardado sin descripción detallada.
+- Se permitió guardar apuntes en la semana actual o elegir otra fecha.
+- Se añadió edición y borrado de tareas.
+- Se incorporó historial: las tareas completadas pasan a un historial desde el que pueden reabrirse.
+- Se añadieron recordatorios sin día ni fecha.
+- Los recordatorios tienen creación, edición, completado, borrado e historial.
+- Las tareas se ordenaron por proximidad a la fecha de referencia y los recordatorios por fecha de creación.
+
+### Google Calendar
+
+- Se añadió la integración opcional con Google Calendar.
+- Se solicita el permiso `calendar.events` y se verifica el correo de la cuenta Google contra Firebase Auth.
+- Las tareas y exámenes se sincronizan como eventos de día completo.
+- Las modificaciones actualizan el evento y las eliminaciones borran el evento correspondiente.
+- Se añadió manejo de eventos existentes, conflictos 404/409 y errores de API.
+- La conexión no es persistente y se pierde al cerrar sesión, recargar o reiniciar la app.
+- Se añadió una persistencia compatible con el flujo de conexión y se estabilizó posteriormente el inicio de sesión Android.
+
+### Publicación y CI
+
+- Se añadieron workflows para construir APK Android.
+- El workflow funciona con o sin clave de firma configurada:
+  - con secretos de keystore, genera una APK firmada;
+  - sin secretos, usa la firma temporal disponible y avisa al usuario.
+- Se evitó usar secretos dentro de condiciones del workflow.
+- Se corrigió la configuración de firma de Android.
+- Se configuró Google Sign-In para Android y se corrigió el client ID.
+- Se añadieron iconos de TaskDAM y configuración de iconos en todas las plataformas soportadas.
+- Se configuró publicación web mediante Firebase Hosting y GitHub Pages.
+- Se añadió documentación de OAuth, políticas, autorización de dominios y publicación para usuarios externos.
+
+### Registros recientes conocidos
+
+- `879d252`: calendario mensual, nuevas propiedades de tareas y ordenación por fecha.
+- `a3aca39`: exposición de la integración de calendario y estabilización del inicio de sesión Android.
+- `621f14a`: automatización de la compilación Android desde la rama `calendario`.
+- `d7b6121`: construcción disponible aunque falte la clave de firma.
+- `b90cdd2`: uso seguro de secretos en condiciones de GitHub Actions.
+
+### Cambios de esta tanda
+
+#### 2026-11-30 - Calendario de usuarios de clase
+
+- Cambios:
+  - Al seleccionar un miembro se muestra un calendario mensual de sus tareas compartidas.
+  - El calendario permite cambiar de mes, volver al actual y consultar las tareas de una fecha.
+  - La vista del calendario es de solo lectura y muestra tareas, exámenes y su estado de completado.
+- Archivos principales:
+  - `lib/screens/home_screen.dart`
+  - `test/home_screen_test.dart`
+  - `AGENT.md`
+- Validación:
+  - `flutter test test/home_screen_test.dart --plain-name 'class users can add a member tasks and reminders to their schedule'`: correcto.
+  - `flutter analyze`: correcto.
+  - `flutter test`: quedan fallos en pruebas no relacionadas con este cambio (dos aserciones de `task_service_test.dart` y un overflow del calendario independiente existente).
+
+## Requisitos y consideraciones de seguridad
+
+- Cada operación personal debe estar limitada a `users/{uid}`.
+- Las lecturas compartidas de tareas y recordatorios requieren pertenencia a la clase correspondiente.
+- Las reglas deben validar tipos, límites de texto y campos permitidos.
+- Los códigos de clase deben tener entre 6 y 12 caracteres alfanuméricos.
+- Las tareas están limitadas a días válidos y mensajes de entre 1 y 500 caracteres.
+- No subir credenciales de cuentas de servicio ni secretos a la app Flutter.
+- Google Calendar solo recibe datos después de una autorización explícita del usuario.
+- Antes de publicar cambios OAuth, revisar dominios autorizados, origen JavaScript, pantalla de consentimiento y secretos de firma Android.
+
+## Registro de cambios futuros
+
+> Añadir aquí, cronológicamente, cada modificación futura. Para cada entrada indicar fecha, alcance, archivos principales y validación realizada. No borrar entradas anteriores.
+
+### Plantilla
+
+```md
+#### AAAA-MM-DD - Título corto
+- Cambios:
+  - ...
+- Archivos principales:
+  - `ruta/archivo`
+- Validación:
+  - `flutter test`
+  - `flutter analyze`
+  - Resultado breve
+```

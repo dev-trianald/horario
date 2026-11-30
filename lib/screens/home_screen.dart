@@ -55,6 +55,10 @@ class _HomeScreenState extends State<HomeScreen> {
   DateTime _calendarMonth = DateTime(DateTime.now().year, DateTime.now().month);
   DateTime _calendarSelectedDate =
       DateTime(DateTime.now().year, DateTime.now().month, DateTime.now().day);
+  DateTime _memberCalendarMonth =
+      DateTime(DateTime.now().year, DateTime.now().month);
+  DateTime _memberCalendarSelectedDate =
+      DateTime(DateTime.now().year, DateTime.now().month, DateTime.now().day);
   String _calendarClassFilter = '__all__';
   String? _draggingCalendarTaskId;
   String? _selectedClassId;
@@ -580,6 +584,9 @@ class _HomeScreenState extends State<HomeScreen> {
       _loadingMemberItems = true;
       _memberTasks = [];
       _memberReminders = [];
+      final today = DateTime.now();
+      _memberCalendarMonth = DateTime(today.year, today.month);
+      _memberCalendarSelectedDate = DateTime(today.year, today.month, today.day);
     });
     try {
       final results = await Future.wait([
@@ -1032,6 +1039,8 @@ class _HomeScreenState extends State<HomeScreen> {
           if (_loadingMemberItems)
             const Center(child: CircularProgressIndicator())
           else ...[
+            _buildMemberCalendar(member),
+            const SizedBox(height: 20),
             Text('Tareas y exámenes',
                 style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: 8),
@@ -1148,6 +1157,228 @@ class _HomeScreenState extends State<HomeScreen> {
           ],
         ],
       );
+  }
+
+  Widget _buildMemberCalendar(ClassMember member) {
+    final firstDay =
+        DateTime(_memberCalendarMonth.year, _memberCalendarMonth.month);
+    final lastDay =
+        DateTime(_memberCalendarMonth.year, _memberCalendarMonth.month + 1, 0);
+    final gridStart = mondayOf(firstDay);
+    final visibleDays =
+        ((lastDay.difference(gridStart).inDays + 1 + 6) ~/ 7) * 7;
+    final rows = visibleDays ~/ 7;
+    final selectedDateKey = dateKey(_memberCalendarSelectedDate);
+    final selectedTasks = tasksByDateProximity(_memberTasks.where(
+      (task) => dateKey(taskDueDate(task)) == selectedDateKey,
+    ));
+    const monthNames = [
+      'enero',
+      'febrero',
+      'marzo',
+      'abril',
+      'mayo',
+      'junio',
+      'julio',
+      'agosto',
+      'septiembre',
+      'octubre',
+      'noviembre',
+      'diciembre',
+    ];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text('Calendario de ${member.name}',
+            style: Theme.of(context).textTheme.titleMedium),
+        const SizedBox(height: 8),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(8),
+            child: Column(
+              children: [
+                Row(
+                  children: [
+                    IconButton(
+                      tooltip: 'Mes anterior del usuario',
+                      onPressed: () => setState(() {
+                        _memberCalendarMonth = DateTime(
+                            _memberCalendarMonth.year,
+                            _memberCalendarMonth.month - 1);
+                        _memberCalendarSelectedDate = _memberCalendarMonth;
+                      }),
+                      icon: const Icon(Icons.chevron_left),
+                    ),
+                    Expanded(
+                      child: Text(
+                        '${monthNames[_memberCalendarMonth.month - 1]} ${_memberCalendarMonth.year}',
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w800,
+                            ),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Mes siguiente del usuario',
+                      onPressed: () => setState(() {
+                        _memberCalendarMonth = DateTime(
+                            _memberCalendarMonth.year,
+                            _memberCalendarMonth.month + 1);
+                        _memberCalendarSelectedDate = _memberCalendarMonth;
+                      }),
+                      icon: const Icon(Icons.chevron_right),
+                    ),
+                    TextButton(
+                      onPressed: () {
+                        final today = DateTime.now();
+                        setState(() {
+                          _memberCalendarMonth =
+                              DateTime(today.year, today.month);
+                          _memberCalendarSelectedDate =
+                              DateTime(today.year, today.month, today.day);
+                        });
+                      },
+                      child: const Text('Hoy'),
+                    ),
+                  ],
+                ),
+                Row(
+                  children: [
+                    for (final day in const [
+                      'LUN',
+                      'MAR',
+                      'MIÉ',
+                      'JUE',
+                      'VIE',
+                      'SÁB',
+                      'DOM',
+                    ])
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 6),
+                          child: Text(
+                            day,
+                            textAlign: TextAlign.center,
+                            style: Theme.of(context)
+                                .textTheme
+                                .labelSmall
+                                ?.copyWith(fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+                SizedBox(
+                  height: rows * 48,
+                  child: GridView.builder(
+                    key: const ValueKey('member-calendar-grid'),
+                    physics: const NeverScrollableScrollPhysics(),
+                    gridDelegate:
+                        const SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 7,
+                      mainAxisExtent: 48,
+                    ),
+                    itemCount: visibleDays,
+                    itemBuilder: (context, index) {
+                      final date = gridStart.add(Duration(days: index));
+                      final tasks = _memberTasks
+                          .where((task) =>
+                              dateKey(taskDueDate(task)) == dateKey(date))
+                          .toList();
+                      final isCurrentMonth =
+                          date.month == _memberCalendarMonth.month;
+                      final isSelected = dateKey(date) == selectedDateKey;
+                      return Semantics(
+                        label:
+                            '${date.day}, ${tasks.length} ${tasks.length == 1 ? 'tarea' : 'tareas'}',
+                        selected: isSelected,
+                        child: InkWell(
+                          key: ValueKey(
+                              'member-calendar-date-${member.id}-${dateKey(date)}'),
+                          borderRadius: BorderRadius.circular(8),
+                          onTap: () => setState(
+                              () => _memberCalendarSelectedDate = date),
+                          child: Container(
+                            margin: const EdgeInsets.all(2),
+                            decoration: BoxDecoration(
+                              color: isSelected
+                                  ? Theme.of(context)
+                                      .colorScheme
+                                      .primaryContainer
+                                  : null,
+                              borderRadius: BorderRadius.circular(8),
+                              border: isSelected
+                                  ? Border.all(
+                                      color:
+                                          Theme.of(context).colorScheme.primary)
+                                  : null,
+                            ),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Text(
+                                  '${date.day}',
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .labelMedium
+                                      ?.copyWith(
+                                        color: isCurrentMonth
+                                            ? null
+                                            : Theme.of(context)
+                                                .colorScheme
+                                                .onSurfaceVariant,
+                                        fontWeight:
+                                            isSelected ? FontWeight.w800 : null,
+                                      ),
+                                ),
+                                if (tasks.isNotEmpty)
+                                  Text(
+                                    '${tasks.length} ${tasks.length == 1 ? 'tarea' : 'tareas'}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.clip,
+                                    style:
+                                        Theme.of(context).textTheme.labelSmall,
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          '${calendarWeekdays[_memberCalendarSelectedDate.weekday - 1]} · ${DateFormat('dd/MM/yyyy').format(_memberCalendarSelectedDate)}',
+          style: Theme.of(context).textTheme.titleSmall,
+        ),
+        if (selectedTasks.isEmpty)
+          const Padding(
+            padding: EdgeInsets.only(top: 6),
+            child: Text('No ha compartido tareas para este día.'),
+          )
+        else
+          for (final task in selectedTasks)
+            Card(
+              child: ListTile(
+                leading: Icon(
+                    task.isExam ? Icons.fact_check_outlined : Icons.checklist),
+                title: Text(task.subject),
+                subtitle: Text(
+                  '${task.isExam ? 'Examen' : 'Tarea'} · ${task.message}',
+                ),
+                trailing: task.completed
+                    ? const Icon(Icons.done_all, size: 18)
+                    : null,
+              ),
+            ),
+      ],
+    );
   }
 
   Widget _memberItemButton({
