@@ -26,6 +26,38 @@ List<TaskItem> tasksByDateProximity(
   return sorted;
 }
 
+class AttachmentItem {
+  const AttachmentItem({
+    required this.id,
+    required this.name,
+    required this.storagePath,
+    required this.sizeBytes,
+    required this.mimeType,
+  });
+
+  final String id;
+  final String name;
+  final String storagePath;
+  final int sizeBytes;
+  final String mimeType;
+
+  factory AttachmentItem.fromMap(Map<String, dynamic> map) => AttachmentItem(
+        id: map['id'] as String,
+        name: map['name'] as String,
+        storagePath: map['storage_path'] as String,
+        sizeBytes: (map['size_bytes'] as num).toInt(),
+        mimeType: map['mime_type'] as String? ?? 'application/pdf',
+      );
+
+  Map<String, dynamic> toMap() => {
+        'id': id,
+        'name': name,
+        'storage_path': storagePath,
+        'size_bytes': sizeBytes,
+        'mime_type': mimeType,
+      };
+}
+
 class ClassMember {
   const ClassMember({required this.id, required this.name});
 
@@ -44,6 +76,7 @@ class TaskItem {
     required this.isExam,
     required this.completed,
     this.scheduleId,
+    this.attachments = const [],
   });
 
   final String id;
@@ -55,6 +88,7 @@ class TaskItem {
   final bool isExam;
   final bool completed;
   final String? scheduleId;
+  final List<AttachmentItem> attachments;
 
   factory TaskItem.fromMap(Map<String, dynamic> map) => TaskItem(
         id: map['id'] as String,
@@ -66,6 +100,10 @@ class TaskItem {
         isExam: map['is_exam'] as bool? ?? false,
         completed: map['completed'] as bool? ?? false,
         scheduleId: map['schedule_id'] as String?,
+        attachments: (map['attachments'] as List<dynamic>? ?? const [])
+            .map((attachment) => AttachmentItem.fromMap(
+                Map<String, dynamic>.from(attachment as Map)))
+            .toList(),
       );
 }
 
@@ -76,6 +114,7 @@ class ReminderItem {
     required this.message,
     required this.completed,
     this.createdAt,
+    this.attachments = const [],
   });
 
   final String id;
@@ -83,6 +122,7 @@ class ReminderItem {
   final String message;
   final bool completed;
   final DateTime? createdAt;
+  final List<AttachmentItem> attachments;
 
   factory ReminderItem.fromMap(Map<String, dynamic> map) => ReminderItem(
         id: map['id'] as String,
@@ -90,6 +130,10 @@ class ReminderItem {
         message: map['message'] as String,
         completed: map['completed'] as bool? ?? false,
         createdAt: map['created_at'] as DateTime?,
+        attachments: (map['attachments'] as List<dynamic>? ?? const [])
+            .map((attachment) => AttachmentItem.fromMap(
+                Map<String, dynamic>.from(attachment as Map)))
+            .toList(),
       );
 }
 

@@ -418,6 +418,7 @@ class TaskService {
     required DateTime weekStart,
     required bool isExam,
     String? scheduleId,
+    List<AttachmentItem> attachments = const [],
   }) async {
     final collection = _userCollection('tasks');
     final values = <String, dynamic>{
@@ -427,6 +428,8 @@ class TaskService {
       'color': color,
       'week_start': dateKey(weekStart),
       'is_exam': isExam,
+      'attachments':
+          attachments.map((attachment) => attachment.toMap()).toList(),
     };
     if (scheduleId != null) values['schedule_id'] = scheduleId;
     if (id == null) {
@@ -453,11 +456,14 @@ class TaskService {
     required String subject,
     required String message,
     String? scheduleId,
+    List<AttachmentItem> attachments = const [],
   }) async {
     final collection = _userCollection('reminders');
     final values = <String, dynamic>{
       'subject': subject,
       'message': message,
+      'attachments':
+          attachments.map((attachment) => attachment.toMap()).toList(),
     };
     if (scheduleId != null) values['schedule_id'] = scheduleId;
     if (id == null) {

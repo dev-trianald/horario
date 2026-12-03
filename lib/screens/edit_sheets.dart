@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:intl/intl.dart';
 import 'package:google_sign_in/google_sign_in.dart';
+import 'package:file_picker/file_picker.dart';
 
 import '../data/schedule.dart';
 import '../models/schedule_class.dart';
@@ -541,6 +542,8 @@ class TaskDraft {
     required this.message,
     required this.weekStart,
     required this.isExam,
+    this.attachmentsToKeep = const [],
+    this.attachmentsToUpload = const [],
   });
 
   final String day;
@@ -548,13 +551,22 @@ class TaskDraft {
   final String message;
   final DateTime weekStart;
   final bool isExam;
+  final List<AttachmentItem> attachmentsToKeep;
+  final List<PlatformFile> attachmentsToUpload;
 }
 
 class ReminderDraft {
-  const ReminderDraft({required this.subject, required this.message});
+  const ReminderDraft({
+    required this.subject,
+    required this.message,
+    this.attachmentsToKeep = const [],
+    this.attachmentsToUpload = const [],
+  });
 
   final String subject;
   final String message;
+  final List<AttachmentItem> attachmentsToKeep;
+  final List<PlatformFile> attachmentsToUpload;
 }
 
 class TaskEditorSheet extends StatefulWidget {
@@ -584,6 +596,8 @@ class _TaskEditorSheetState extends State<TaskEditorSheet> {
   late String _subject;
   late DateTime _weekStart;
   late bool _isExam;
+  late List<AttachmentItem> _attachmentsToKeep;
+  final List<PlatformFile> _attachmentsToUpload = [];
 
   List<String> get _subjectOptions {
     final options = widget.availableSubjects.isEmpty
@@ -602,6 +616,8 @@ class _TaskEditorSheetState extends State<TaskEditorSheet> {
     _weekStart =
         mondayOf(widget.task?.weekStart ?? widget.weekStart ?? DateTime.now());
     _isExam = widget.task?.isExam ?? false;
+    _attachmentsToKeep =
+        List<AttachmentItem>.from(widget.task?.attachments ?? const []);
   }
 
   @override
@@ -621,6 +637,47 @@ class _TaskEditorSheetState extends State<TaskEditorSheet> {
     if (selected != null) setState(() => _weekStart = mondayOf(selected));
   }
 
+  Future<void> _pickPdf() async {
+    final file = await FilePicker.pickFile(
+      type: FileType.custom,
+      allowedExtensions: const ['pdf'],
+    );
+    if (file == null) return;
+    if (file.extension?.toLowerCase() != 'pdf') {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Solo puedes adjuntar archivos PDF.')),
+      );
+      return;
+    }
+    final size = await file.length();
+    if (size == null) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+            content: Text('No se pudo determinar el tamaño del PDF.')),
+      );
+      return;
+    }
+    if (size > 10 * 1024 * 1024) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('El PDF no puede superar los 10 MB.')),
+      );
+      return;
+    }
+    try {
+      await file.readAsBytes();
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No se pudieron leer los datos del PDF.')),
+      );
+      return;
+    }
+    setState(() => _attachmentsToUpload.add(file));
+  }
+
   void _save() {
     if (!_formKey.currentState!.validate()) return;
     Navigator.pop(
@@ -633,6 +690,8 @@ class _TaskEditorSheetState extends State<TaskEditorSheet> {
             : _messageController.text.trim(),
         weekStart: _weekStart,
         isExam: _isExam,
+        attachmentsToKeep: _attachmentsToKeep,
+        attachmentsToUpload: _attachmentsToUpload,
       ),
     );
   }
@@ -721,6 +780,46 @@ class _TaskEditorSheetState extends State<TaskEditorSheet> {
                     label: Text(
                         'Semana del ${DateFormat('dd/MM/yyyy').format(_weekStart)}'),
                   ),
+                  const SizedBox(height: 12),
+                  Text('PDF adjuntos',
+                      style: Theme.of(context).textTheme.titleSmall),
+                  const SizedBox(height: 8),
+                  for (final attachment in _attachmentsToKeep)
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.picture_as_pdf_outlined),
+                      title: Text(attachment.name),
+                      subtitle: Text(
+                          '${(attachment.sizeBytes / 1024 / 1024).toStringAsFixed(1)} MB'),
+                      trailing: IconButton(
+                        tooltip: 'Quitar PDF',
+                        onPressed: () => setState(
+                            () => _attachmentsToKeep.remove(attachment)),
+                        icon: const Icon(Icons.close),
+                      ),
+                    ),
+                  for (final file in _attachmentsToUpload)
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.picture_as_pdf_outlined),
+                      title: Text(file.name),
+                      subtitle: const Text('Nuevo PDF'),
+                      trailing: IconButton(
+                        tooltip: 'Quitar PDF',
+                        onPressed: () =>
+                            setState(() => _attachmentsToUpload.remove(file)),
+                        icon: const Icon(Icons.close),
+                      ),
+                    ),
+                  OutlinedButton.icon(
+                    onPressed: _attachmentsToKeep.length +
+                                _attachmentsToUpload.length <
+                            5
+                        ? _pickPdf
+                        : null,
+                    icon: const Icon(Icons.attach_file),
+                    label: const Text('Añadir PDF'),
+                  ),
                   const SizedBox(height: 18),
                   SizedBox(
                     width: double.infinity,
@@ -756,6 +855,8 @@ class _ReminderEditorSheetState extends State<ReminderEditorSheet> {
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _messageController;
   late String? _subject;
+  late List<AttachmentItem> _attachmentsToKeep;
+  final List<PlatformFile> _attachmentsToUpload = [];
 
   List<String> get _subjectOptions {
     final options =
@@ -772,6 +873,8 @@ class _ReminderEditorSheetState extends State<ReminderEditorSheet> {
     _subject = widget.reminder?.subject;
     _messageController =
         TextEditingController(text: widget.reminder?.message ?? '');
+    _attachmentsToKeep =
+        List<AttachmentItem>.from(widget.reminder?.attachments ?? const []);
   }
 
   @override
@@ -780,12 +883,57 @@ class _ReminderEditorSheetState extends State<ReminderEditorSheet> {
     super.dispose();
   }
 
+  Future<void> _pickPdf() async {
+    final file = await FilePicker.pickFile(
+      type: FileType.custom,
+      allowedExtensions: const ['pdf'],
+    );
+    if (file == null) return;
+    if (file.extension?.toLowerCase() != 'pdf') {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Solo puedes adjuntar archivos PDF.')),
+      );
+      return;
+    }
+    final size = await file.length();
+    if (size == null) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+            content: Text('No se pudo determinar el tamaño del PDF.')),
+      );
+      return;
+    }
+    if (size > 10 * 1024 * 1024) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('El PDF no puede superar los 10 MB.')),
+      );
+      return;
+    }
+    try {
+      await file.readAsBytes();
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No se pudieron leer los datos del PDF.')),
+      );
+      return;
+    }
+    setState(() => _attachmentsToUpload.add(file));
+  }
+
   void _save() {
     if (!_formKey.currentState!.validate()) return;
     Navigator.pop(
       context,
       ReminderDraft(
-          subject: _subject!, message: _messageController.text.trim()),
+        subject: _subject!,
+        message: _messageController.text.trim(),
+        attachmentsToKeep: _attachmentsToKeep,
+        attachmentsToUpload: _attachmentsToUpload,
+      ),
     );
   }
 
@@ -838,6 +986,46 @@ class _ReminderEditorSheetState extends State<ReminderEditorSheet> {
                     validator: (value) => value == null || value.trim().isEmpty
                         ? 'Escribe el contenido del recordatorio.'
                         : null,
+                  ),
+                  const SizedBox(height: 12),
+                  Text('PDF adjuntos',
+                      style: Theme.of(context).textTheme.titleSmall),
+                  const SizedBox(height: 8),
+                  for (final attachment in _attachmentsToKeep)
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.picture_as_pdf_outlined),
+                      title: Text(attachment.name),
+                      subtitle: Text(
+                          '${(attachment.sizeBytes / 1024 / 1024).toStringAsFixed(1)} MB'),
+                      trailing: IconButton(
+                        tooltip: 'Quitar PDF',
+                        onPressed: () => setState(
+                            () => _attachmentsToKeep.remove(attachment)),
+                        icon: const Icon(Icons.close),
+                      ),
+                    ),
+                  for (final file in _attachmentsToUpload)
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.picture_as_pdf_outlined),
+                      title: Text(file.name),
+                      subtitle: const Text('Nuevo PDF'),
+                      trailing: IconButton(
+                        tooltip: 'Quitar PDF',
+                        onPressed: () =>
+                            setState(() => _attachmentsToUpload.remove(file)),
+                        icon: const Icon(Icons.close),
+                      ),
+                    ),
+                  OutlinedButton.icon(
+                    onPressed: _attachmentsToKeep.length +
+                                _attachmentsToUpload.length <
+                            5
+                        ? _pickPdf
+                        : null,
+                    icon: const Icon(Icons.attach_file),
+                    label: const Text('Añadir PDF'),
                   ),
                   const SizedBox(height: 12),
                   SizedBox(

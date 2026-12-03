@@ -29,6 +29,12 @@ service cloud.firestore {
         || (data.schedule_id is string && isClassMember(data.schedule_id));
     }
 
+    function validAttachmentList() {
+      let data = request.resource.data;
+      return !data.keys().hasAny(['attachments'])
+        || (data.attachments is list && data.attachments.size() <= 5);
+    }
+
     function validTask() {
       let data = request.resource.data;
       return data.keys().hasAll([
@@ -37,7 +43,7 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'day', 'subject', 'message', 'color', 'week_start',
-          'is_exam', 'completed', 'created_at', 'schedule_id'
+          'is_exam', 'completed', 'created_at', 'schedule_id', 'attachments'
         ])
         && data.day in [
           'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes',
@@ -53,7 +59,8 @@ service cloud.firestore {
         && data.is_exam is bool
         && data.completed is bool
         && (!data.keys().hasAny(['schedule_id']) || data.schedule_id is string)
-        && data.created_at is timestamp;
+        && data.created_at is timestamp
+        && validAttachmentList();
     }
 
     function validClass(classId) {
@@ -118,14 +125,15 @@ service cloud.firestore {
     function validReminder() {
       let data = request.resource.data;
       return data.keys().hasAll(['subject', 'message', 'completed', 'created_at'])
-        && data.keys().hasOnly(['subject', 'message', 'completed', 'created_at', 'schedule_id'])
+        && data.keys().hasOnly(['subject', 'message', 'completed', 'created_at', 'schedule_id', 'attachments'])
         && data.subject is string
         && data.message is string
         && data.message.size() > 0
         && data.message.size() <= 500
         && data.completed is bool
         && data.created_at is timestamp
-        && (!data.keys().hasAny(['schedule_id']) || data.schedule_id is string);
+        && (!data.keys().hasAny(['schedule_id']) || data.schedule_id is string)
+        && validAttachmentList();
     }
 
     match /users/{userId}/tasks/{taskId} {
