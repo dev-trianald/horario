@@ -3,7 +3,6 @@ import 'package:firebase_auth_mocks/firebase_auth_mocks.dart';
 import 'package:taskdam/data/schedule.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:taskdam/models/schedule_class.dart';
-import 'package:taskdam/models/task.dart';
 import 'package:taskdam/services/task_service.dart';
 
 void main() {
@@ -69,43 +68,6 @@ void main() {
         .collection('tasks')
         .get();
     expect(otherUserTasks.docs, isEmpty);
-  });
-
-  test('stores and loads PDF attachments in tasks and reminders', () async {
-    final auth = MockFirebaseAuth(
-      signedIn: true,
-      mockUser: MockUser(uid: 'student-a', email: 'student@example.com'),
-    );
-    final service = TaskService(FakeFirebaseFirestore(), auth);
-    const attachment = AttachmentItem(
-      id: 'temario-1',
-      name: 'Temario.pdf',
-      storagePath: 'users/student-a/attachments/temario-1.pdf',
-      sizeBytes: 1024,
-      mimeType: 'application/pdf',
-    );
-
-    await service.saveTask(
-      day: 'Lunes',
-      subject: 'IP2',
-      message: 'Estudiar temario',
-      color: '#59666A',
-      weekStart: DateTime(2026, 12, 7),
-      isExam: true,
-      attachments: const [attachment],
-    );
-    await service.saveReminder(
-      subject: 'IP2',
-      message: 'Temario del examen',
-      attachments: const [attachment],
-    );
-
-    final tasks = await service.loadTasks();
-    final reminders = await service.loadReminders();
-    expect(tasks.single.attachments.single.name, 'Temario.pdf');
-    expect(tasks.single.attachments.single.storagePath,
-        'users/student-a/attachments/temario-1.pdf');
-    expect(reminders.single.attachments.single.mimeType, 'application/pdf');
   });
 
   test('keeps existing per-user classes usable as private schedules', () async {

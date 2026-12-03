@@ -19,31 +19,24 @@ La aplicación se publica como Flutter Web y Android desde el mismo código de `
 
 ## Estado actual
 
-- Rama de trabajo de esta tanda: `linux`.
+- Rama de trabajo de esta tanda: `cambiosNuevosNoviembre`.
 - El proyecto usa Flutter/Dart y Firebase.
 - Android, iOS, web, Linux, Windows y macOS tienen carpetas de plataforma en el repositorio.
 - Firebase Authentication admite correo/contraseña y Google.
 - Los datos personales se guardan bajo `users/{uid}`.
 - Las clases compartidas se representan con `classes/{classId}`, `class_codes/{accessCode}` y `users/{uid}/classes/{classId}`.
 - La sincronización con Google Calendar conserva el token solo en memoria y requiere volver a conectar tras reiniciar la sesión o recargar.
-- Linux usa Firebase Authentication y Cloud Firestore mediante REST; comparte las cuentas, colecciones y reglas de seguridad con Web y Android.
+- Linux no dispone de soporte nativo en esta aplicación para Firebase Authentication/Cloud Firestore; debe usarse la versión web.
 - Existe `.github/workflows/build-android-apk.yml` para generar APK en las ramas `Restaurar2` y `calendario`.
 
 ## Mapa del repositorio
 
-- `lib/main.dart`: selección entre los servicios Firebase SDK de Web/Android y los servicios REST de Linux, además del tema global.
+- `lib/main.dart`: inicialización de Firebase, tema global seleccionable y selección de la pantalla principal o la página de configuración.
 - `lib/screens/home_screen.dart`: pantalla principal, calendario mensual, horarios, clases, tareas, recordatorios y navegación a Ajustes.
 - `lib/screens/settings_screen.dart`: gestión de cuenta, conexión de Google Calendar y selección de colores del tema.
 - `lib/theme/app_theme.dart`: paletas disponibles, persistencia de la selección y configuración global de `ThemeData`.
 - `lib/screens/edit_sheets.dart`: hojas modales para clases, códigos de acceso, asignaturas, horarios, tareas, recordatorios y autenticación.
 - `lib/services/task_service.dart`: acceso a Firestore, clases compartidas, horarios, tareas y recordatorios.
-- `lib/services/task_repository.dart`: contrato compartido de persistencia.
-- `lib/services/firestore_rest_task_service.dart`: operaciones de clases, horarios, tareas y recordatorios para Linux.
-- `lib/services/firestore_rest_client.dart`: transporte REST, consultas y escrituras de Firestore en Linux.
-- `lib/services/app_auth_service.dart`: contrato de autenticación común.
-- `lib/services/firebase_rest_auth_service.dart`: Firebase Authentication REST, renovación de sesión y almacenamiento seguro en Linux.
-- `lib/services/google_desktop_oauth.dart`: flujo OAuth Desktop con PKCE y callback loopback en Linux.
-- `lib/services/google_oauth_client.dart`: contrato OAuth compartido por la implementación de escritorio y la alternativa web.
 - `lib/services/google_calendar_service.dart`: autorización y sincronización de tareas como eventos de Google Calendar.
 - `lib/models/task.dart`: modelos de tareas, recordatorios y ordenación por proximidad de fecha.
 - `lib/models/schedule_class.dart`: modelo de clases, asignaturas, horarios y celdas.
@@ -70,21 +63,26 @@ La aplicación se publica como Flutter Web y Android desde el mismo código de `
 - No incluir secretos OAuth, contraseñas, cuentas de servicio o claves privadas en Dart, HTML o workflows.
 - Cuando cambie el esquema de Firestore, actualizar `TaskService`, los modelos, las reglas y las pruebas correspondientes.
 - Cuando cambie el calendario, comprobar creación, actualización, eliminación, comparación de cuenta y manejo de errores.
-- Mantener paridad funcional entre Web, Android y Linux; Linux usa REST, pero debe consumir los mismos contratos de autenticación y datos.
-- No guardar secretos OAuth; el Client ID Desktop se configura con `--dart-define=GOOGLE_DESKTOP_CLIENT_ID`.
-- Para compilar Linux, instalar `libsecret-1-dev`; en ejecución se requiere un servicio de keyring/Secret Service.
-- Trabajar en la rama solicitada para la tanda actual. No hacer commit ni push de cambios nuevos hasta recibir aprobación explícita «ok»; al aprobar, añadir solo archivos de la tarea, crear un commit con el trailer requerido y publicar la rama activa.
+- No marcar Linux como plataforma de Firebase aunque sí pueda compilarse: comprobar el comportamiento documentado en `ConfigurationPage`.
+
+## Flujo de ramas y publicación
+
+- Realizar estos cambios y los siguientes en la rama `cambiosNuevosNoviembre`, salvo que el usuario indique otra rama.
+- Al terminar cada solicitud de cambios, revisar `git status`, añadir los cambios de esa tarea y crear un commit en `cambiosNuevosNoviembre`.
+- No hacer `push` hasta que el usuario confirme explícitamente con «ok».
+- Después de ese «ok», revisar el estado, añadir y commitear cualquier cambio pendiente de esta tanda y publicar la rama con `git push origin cambiosNuevosNoviembre`.
+- No incluir en el `add` archivos preexistentes o ajenos a la tarea. Si `git add .` incluiría archivos ajenos, añadir selectivamente los archivos de la tarea en lugar de incluirlos accidentalmente.
+- Usar mensajes de commit descriptivos e incluir el trailer `Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>`.
 
 ## Comandos habituales
 
 ```sh
 flutter pub get
-dart format <archivos-de-la-tarea>
+dart format lib test
 flutter analyze
 flutter test
 flutter run -d chrome
 flutter build web
-flutter build linux --release
 flutter build apk --release
 ```
 
@@ -250,33 +248,6 @@ firebase deploy --only firestore:rules --project TU_PROJECT_ID
   - `flutter build apk --release`: correcto.
   - Firebase Hosting se actualizó correctamente.
 
-#### 2026-11-30 - Aplicación nativa Linux
-
-- Cambios:
-  - Se desacoplaron la autenticación y el repositorio de datos para compartir contratos entre Firebase SDK y REST.
-  - Linux usa Firebase Authentication REST, Firestore REST y almacenamiento de refresh token con el keyring del sistema.
-  - Se implementó Google Sign-In Desktop mediante OAuth PKCE y callback loopback; el mismo flujo solicita el permiso de Google Calendar cuando se conecta el calendario.
-  - Se añadieron pruebas unitarias para decodificación, consultas, escrituras REST, errores de permisos y restauración/autenticación federada.
-  - Se documentaron requisitos de compilación y configuración del OAuth Client ID Desktop.
-- Archivos principales:
-  - `lib/main.dart`
-  - `lib/services/app_auth_service.dart`
-  - `lib/services/firebase_rest_auth_service.dart`
-  - `lib/services/firestore_rest_client.dart`
-  - `lib/services/firestore_rest_task_service.dart`
-  - `lib/services/google_desktop_oauth.dart`
-  - `lib/services/google_calendar_service.dart`
-  - `test/firestore_rest_client_test.dart`
-  - `test/firebase_rest_auth_service_test.dart`
-  - `README.md`
-  - `AGENT.md`
-- Validación:
-  - `flutter analyze`: correcto.
-  - `flutter build linux`: correcto.
-  - Tests REST y de Google Calendar: correctos.
-  - `flutter test`: quedan dos fallos preexistentes en `test/task_service_test.dart` (líneas 169 y 281).
-  - No se ha podido validar el OAuth real porque falta proporcionar/configurar el OAuth Client ID Desktop.
-
 ## Requisitos y consideraciones de seguridad
 
 - Cada operación personal debe estar limitada a `users/{uid}`.
@@ -287,6 +258,7 @@ firebase deploy --only firestore:rules --project TU_PROJECT_ID
 - No subir credenciales de cuentas de servicio ni secretos a la app Flutter.
 - Google Calendar solo recibe datos después de una autorización explícita del usuario.
 - Antes de publicar cambios OAuth, revisar dominios autorizados, origen JavaScript, pantalla de consentimiento y secretos de firma Android.
+- No utilizar ni activar servicios que requieran cambiar a un plan de pago de Firebase. El proyecto debe mantenerse en el plan gratuito.
 
 ## Registro de cambios futuros
 
@@ -305,65 +277,3 @@ firebase deploy --only firestore:rules --project TU_PROJECT_ID
   - `flutter analyze`
   - Resultado breve
 ```
-
-#### 2026-12-03 - Adjuntos PDF privados
-
-- Cambios:
-  - Se añadió selección de PDF de hasta 10 MB en tareas y recordatorios.
-  - Se añadió almacenamiento privado en Firebase Storage bajo `users/{uid}/attachments`.
-  - Los metadatos se guardan en Firestore y las tarjetas permiten abrir el PDF.
-  - Se añadió borrado automático del archivo al quitarlo o eliminar la tarea o el recordatorio.
-- Archivos principales:
-  - `lib/models/task.dart`
-  - `lib/services/attachment_service.dart`
-  - `lib/services/task_service.dart`
-  - `lib/screens/edit_sheets.dart`
-  - `lib/screens/home_screen.dart`
-  - `firestore.rules`
-  - `storage.rules`
-  - `firebase.json`
-  - `test/task_service_test.dart`
-- Validación:
-  - `flutter analyze`: correcto.
-  - Prueba dirigida de persistencia de adjuntos: correcta.
-  - La suite dirigida mantiene dos fallos existentes ajenos a adjuntos en `task_service_test.dart`.
-  - `flutter build web`: correcto.
-  - Hosting desplegado en `https://horario-eba89.web.app`.
-  - Las reglas de Firestore se desplegaron correctamente.
-  - Las reglas de Storage no pudieron desplegarse porque Firebase Storage no estaba inicializado en el proyecto `horario-eba89`; falta pulsar «Get Started» en Storage Console y crear el bucket.
-
-### Propuesta de próximas funcionalidades
-
-#### 2026-12-03 - Adjuntos, apuntes compartidos y widgets
-
-- Alcance:
-  - Adjuntos en tareas y recordatorios con Firebase Storage: imágenes, PDF y enlaces, límites de tamaño, estados de carga y eliminación controlada.
-  - Apuntes compartidos dentro de una clase con tres estados: privado, compartido con la clase y compartido solo mediante enlace interno. El alcance compartido debe mostrarse siempre de forma explícita.
-  - Widget Android con la próxima tarea o examen y accesos rápidos para abrir la app y crear tarea o recordatorio.
-- Modelo de datos previsto:
-  - Añadir metadatos de adjuntos a las tareas y recordatorios, preferiblemente como documentos o mapas validados: nombre visible, ruta de Storage, tipo MIME, tamaño y fecha.
-  - Añadir una propiedad de visibilidad de cada apunte o recordatorio compartido, manteniendo compatibilidad con los documentos actuales.
-  - Mantener `schedule_id` como vínculo obligatorio para contenido compartido y evitar permisos basados únicamente en IDs conocidos.
-- Seguridad:
-  - Actualizar `firestore.rules` para validar metadatos y visibilidad.
-  - Crear reglas de Storage por propietario y membresía de clase.
-  - Limitar tipos y tamaños permitidos; no permitir enlaces externos como sustitución de permisos.
-  - Evitar borrar el documento antes de limpiar sus adjuntos y registrar fallos parciales.
-- Arquitectura:
-  - Extraer operaciones de adjuntos a un servicio común con implementación SDK para Web/Android y REST o alternativa compatible para Linux.
-  - Compartir contratos y modelos entre plataformas para conservar la paridad.
-  - Añadir pruebas de permisos, carga, borrado, metadatos inválidos y widgets sin datos.
-- Entrega recomendada:
-  - Fase 1: adjuntos en recordatorios mediante imágenes y enlaces.
-  - Fase 2: adjuntos PDF en tareas y examen.
-  - Fase 3: visibilidad de apuntes dentro de clases.
-  - Fase 4: widget Android y accesos rápidos.
-- Criterio para iniciar por adjuntos:
-  - Es autónomo, aporta valor inmediato y permite reutilizar una arquitectura útil para apuntes compartidos.
-  - Primero debe resolverse almacenamiento, reglas y estados de carga; después se puede activar compartición sin duplicar el modelo.
-- Criterio para iniciar por compartición:
-  - Produce más impacto social en las clases, pero requiere decidir el modelo de permisos y visibilidad con cuidado.
-  - Depende de que las reglas permitan distinguir contenido privado y contenido compartido.
-- Criterio para iniciar por widgets:
-  - Tiene mejor entrega visual a corto plazo y puede existir como resumen local.
-  - Android y Web requieren soluciones separadas; el widget resulta independiente de la paridad Web/Linux.
