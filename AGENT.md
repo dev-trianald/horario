@@ -106,6 +106,7 @@ firebase deploy --only hosting --project horario-eba89
 - Se actualizaron README y workflows para configurar claves públicas de build y documentar OAuth, SMTP y recuperación de contraseña.
 - Se aplicó `supabase/schema.sql` en el proyecto Supabase `Horario` (`mbrxtlietfigjryngtni`), se configuraron `site_url` y `uri_allow_list` en Auth, se corrigió el orden de declaración de `defaultTimes` en `supabase/migrate_from_firebase.mjs` y se ejecutó la importación real desde Firebase (`7` usuarios, `3` clases, `7` membresías, `156` tareas y `43` recordatorios).
 - Se ajustó `_buildCalendar` en `lib/screens/home_screen.dart` para adaptar el número de tareas visibles y la altura mínima de celda según el alto disponible, evitando desbordamientos al mostrar `+X más`.
+- Se actualizó `.github/workflows/build-android-apk.yml` a Java 21 para compatibilidad con Gradle 9.3.1 / AGP 9.1.0.
 - Validación: `flutter pub get`, `node --check supabase/migrate_from_firebase.mjs`, `flutter analyze`, `flutter test`, `flutter build web --release --base-href /horario/` y `flutter build apk --release` pasaron.
 
 ### Migración y base de la aplicación
