@@ -25,7 +25,8 @@ DateTime googleCalendarDateForTask(TaskItem task) {
 }
 
 class GoogleCalendarService {
-  GoogleCalendarService({http.Client? client}) : _client = client ?? http.Client();
+  GoogleCalendarService({http.Client? client})
+      : _client = client ?? http.Client();
 
   static const _calendarScope =
       'https://www.googleapis.com/auth/calendar.events';
@@ -40,32 +41,33 @@ class GoogleCalendarService {
   String? get connectedEmail => _email;
 
   GoogleSignIn get _signIn => _googleSignIn ??= GoogleSignIn(
-      scopes: ['email', _calendarScope],
+        scopes: ['email', _calendarScope],
       );
 
-  Future<String?> connect(String firebaseEmail) async {
+  Future<String?> connect(String accountEmail) async {
     final account = await _signIn.signIn();
     if (account == null) return null;
 
-    final connectedEmail = await _activateAccount(account, firebaseEmail);
+    final connectedEmail = await _activateAccount(account, accountEmail);
     if (connectedEmail == null) return null;
 
     return connectedEmail;
   }
 
   Future<String?> _activateAccount(
-      GoogleSignInAccount account, String firebaseEmail) async {
+      GoogleSignInAccount account, String accountEmail) async {
     final authentication = await account.authentication;
     final accessToken = authentication.accessToken;
     if (accessToken == null) {
-      throw StateError('Google no devolvió permiso para acceder al calendario.');
+      throw StateError(
+          'Google no devolvió permiso para acceder al calendario.');
     }
 
     final email = account.email.trim();
-    if (email.toLowerCase() != firebaseEmail.trim().toLowerCase()) {
+    if (email.toLowerCase() != accountEmail.trim().toLowerCase()) {
       _clearSession();
       throw StateError(
-          'Conecta Google Calendar con la misma cuenta usada para iniciar sesión: $firebaseEmail.');
+          'Conecta Google Calendar con la misma cuenta usada para iniciar sesión: $accountEmail.');
     }
 
     _account = account;
@@ -79,7 +81,7 @@ class GoogleCalendarService {
     _clearSession();
   }
 
-  void pauseForFirebaseSignOut() {
+  void pauseForSupabaseSignOut() {
     _clearSession();
   }
 
@@ -136,7 +138,8 @@ class GoogleCalendarService {
     } else if (response.statusCode >= 200 && response.statusCode < 300) {
       return;
     }
-    throw StateError(_apiError(response, 'No se pudo sincronizar con Google Calendar.'));
+    throw StateError(
+        _apiError(response, 'No se pudo sincronizar con Google Calendar.'));
   }
 
   Future<void> deleteTask(String taskId) async {
@@ -152,7 +155,8 @@ class GoogleCalendarService {
         (response.statusCode >= 200 && response.statusCode < 300)) {
       return;
     }
-    throw StateError(_apiError(response, 'No se pudo borrar el evento de Google Calendar.'));
+    throw StateError(
+        _apiError(response, 'No se pudo borrar el evento de Google Calendar.'));
   }
 
   String _requireToken() {

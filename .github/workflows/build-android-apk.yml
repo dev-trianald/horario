@@ -2,7 +2,7 @@ name: Build Android APK
 
 on:
   push:
-    branches: [Restaurar2, calendario]
+    branches: [Restaurar2, calendario, migracion]
   workflow_dispatch:
 
 permissions:
@@ -33,11 +33,22 @@ jobs:
             echo "::warning::This APK uses a temporary debug signing key. Configure the Android keystore Actions secrets to enable Google Sign-In."
           fi
       - name: Build APK
-        run: flutter build apk --release
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_PUBLISHABLE_KEY" ] || [ -z "$GOOGLE_WEB_CLIENT_ID" ]; then
+            echo "::error::Configure SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY and GOOGLE_WEB_CLIENT_ID repository variables."
+            exit 1
+          fi
+          flutter build apk --release \
+            --dart-define="SUPABASE_URL=$SUPABASE_URL" \
+            --dart-define="SUPABASE_PUBLISHABLE_KEY=$SUPABASE_PUBLISHABLE_KEY" \
+            --dart-define="GOOGLE_WEB_CLIENT_ID=$GOOGLE_WEB_CLIENT_ID"
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEYSTORE_ALIAS: ${{ secrets.ANDROID_KEYSTORE_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
+          GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID }}
       - uses: actions/upload-artifact@v4
         with:
           name: taskdam-android-apk

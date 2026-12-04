@@ -1,0 +1,15 @@
+{
+  "name": "taskdam-supabase-migration",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "migrate:firebase": "node migrate_from_firebase.mjs"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.49.0",
+    "firebase-admin": "^13.0.0"
+  }
+}

@@ -1,205 +1,165 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
+import 'dart:math';
+
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../data/schedule.dart';
 import '../models/schedule_class.dart';
 import '../models/task.dart';
 
 class TaskService {
-  TaskService(this._firestore, this._auth);
+  TaskService(this._client);
 
-  final FirebaseFirestore _firestore;
-  final FirebaseAuth _auth;
+  final SupabaseClient _client;
 
-  String get _userId {
-    final user = _auth.currentUser;
+  User get _user {
+    final user = _client.auth.currentUser;
     if (user == null) {
       throw StateError('Inicia sesión para acceder a tus datos.');
     }
-    return user.uid;
+    return user;
   }
+
+  String get _userId => _user.id;
 
   String get _memberName {
-    final user = _auth.currentUser!;
-    final displayName = user.displayName?.trim();
-    if (displayName != null && displayName.isNotEmpty) return displayName;
+    final user = _user;
+    final metadataName = user.userMetadata?['full_name'] as String?;
+    if (metadataName != null && metadataName.trim().isNotEmpty) {
+      return metadataName.trim();
+    }
     final emailName = user.email?.split('@').first;
     if (emailName != null && emailName.isNotEmpty) return emailName;
-    return 'Usuario ${user.uid.substring(0, 6)}';
-  }
-
-  CollectionReference<Map<String, dynamic>> _userCollection(String name) {
-    return _firestore.collection('users').doc(_userId).collection(name);
+    return 'Usuario ${user.id.substring(0, min(6, user.id.length))}';
   }
 
   Future<List<ScheduleClass>> loadClasses() async {
-    final memberships = await _userCollection('classes')
-        .orderBy('created_at', descending: true)
-        .get();
-    final classes = await Future.wait(memberships.docs.map((membership) async {
-      final document =
-          await _firestore.collection('classes').doc(membership.id).get();
-      final membershipData = membership.data();
-      if (!document.exists) {
-        if (!membershipData.containsKey('name')) return null;
-        return ScheduleClass.fromMap({...membershipData, 'id': membership.id});
+    final memberships = await _client
+        .from('class_members')
+        .select('class_id, access_code, schedule')
+        .eq('user_id', _userId);
+    if (memberships.isEmpty) return [];
+
+    final classIds = memberships
+        .map((membership) => membership['class_id'] as String)
+        .toList();
+    final classes =
+        await _client.from('classes').select().inFilter('id', classIds);
+    final classesById = {
+      for (final classData in classes)
+        classData['id'] as String: Map<String, dynamic>.from(classData),
+    };
+
+    return memberships.map((membership) {
+      final classId = membership['class_id'] as String;
+      final classData = classesById[classId];
+      if (classData == null) {
+        throw StateError('No se ha encontrado la clase $classId.');
       }
-      final classData = Map<String, dynamic>.from(document.data()!);
-      for (final field in ['has_schedule', 'subjects', 'cells', 'times']) {
-        if (membershipData.containsKey(field)) {
-          classData[field] = membershipData[field];
-        }
-      }
-      return ScheduleClass.fromMap({...classData, 'id': document.id});
-    }));
-    return classes.whereType<ScheduleClass>().toList();
+      final schedule = membership['schedule'];
+      final memberSchedule =
+          schedule is Map ? Map<String, dynamic>.from(schedule) : null;
+      return ScheduleClass.fromMap({
+        ...classData,
+        ...?memberSchedule,
+        'access_code': membership['access_code'] ?? '',
+      });
+    }).toList();
   }
 
-  Future<String> createClass(String name, String accessCode,
-      {ScheduleClass? scheduleTemplate}) async {
+  Future<String> createClass(
+    String name,
+    String accessCode, {
+    ScheduleClass? scheduleTemplate,
+  }) async {
     final normalizedCode = _normalizeAccessCode(accessCode);
-    if (!RegExp(r'^[A-Z0-9]{6,12}$').hasMatch(normalizedCode)) {
+    if (!_validAccessCode.hasMatch(normalizedCode)) {
       throw ArgumentError(
           'El código debe tener entre 6 y 12 letras o números.');
     }
-    final classDocument = _firestore.collection('classes').doc();
-    final codeDocument =
-        _firestore.collection('class_codes').doc(normalizedCode);
-    final membershipDocument = _userCollection('classes').doc(classDocument.id);
-
-    await _firestore.runTransaction((transaction) async {
-      final existingCode = await transaction.get(codeDocument);
-      if (existingCode.exists) {
-        throw StateError('Ese código ya está en uso. Elige otro.');
-      }
-      transaction.set(classDocument, {
-        'name': name,
-        'access_code': normalizedCode,
-        'owner_id': _userId,
-        'has_schedule': scheduleTemplate?.hasSchedule ?? false,
-        'subjects': scheduleTemplate?.subjects
+    try {
+      final id = await _client.rpc('create_class', params: {
+        'p_name': name.trim(),
+        'p_access_code': normalizedCode,
+        'p_has_schedule': scheduleTemplate?.hasSchedule ?? false,
+        'p_subjects': scheduleTemplate?.subjects
                 .map((subject) => subject.toMap())
                 .toList() ??
             <Map<String, dynamic>>[],
-        'cells': scheduleTemplate?.cells ?? <String, String>{},
-        'times': scheduleTemplate?.times ?? classTimes,
-        'created_at': FieldValue.serverTimestamp(),
+        'p_cells': scheduleTemplate?.cells ?? <String, String>{},
+        'p_times': scheduleTemplate?.times ?? classTimes,
       });
-      transaction.set(codeDocument, {
-        'class_id': classDocument.id,
-        'created_by': _userId,
-        'created_at': FieldValue.serverTimestamp(),
-      });
-      transaction.set(membershipDocument, {
-        'access_code': normalizedCode,
-        'created_at': FieldValue.serverTimestamp(),
-      });
-      transaction.set(classDocument.collection('members').doc(_userId), {
-        'display_name': _memberName,
-        'created_at': FieldValue.serverTimestamp(),
-      });
-    });
-    return classDocument.id;
+      return id as String;
+    } on PostgrestException catch (error) {
+      if (error.code == '23505') {
+        throw StateError('Ese código ya está en uso. Elige otro.');
+      }
+      rethrow;
+    }
   }
 
   Future<String> joinClass(String accessCode) async {
     final normalizedCode = _normalizeAccessCode(accessCode);
-    if (!RegExp(r'^[A-Z0-9]{6,12}$').hasMatch(normalizedCode)) {
+    if (!_validAccessCode.hasMatch(normalizedCode)) {
       throw ArgumentError(
           'El código debe tener entre 6 y 12 letras o números.');
     }
-    final codeDocument =
-        _firestore.collection('class_codes').doc(normalizedCode);
-    String? classId;
-    await _firestore.runTransaction((transaction) async {
-      final code = await transaction.get(codeDocument);
-      classId = code.data()?['class_id'] as String?;
-      if (!code.exists || classId == null) {
-        throw StateError('No se ha encontrado ninguna clase con ese código.');
-      }
-      final membership = _userCollection('classes').doc(classId);
-      final membershipSnapshot = await transaction.get(membership);
-      if (!membershipSnapshot.exists) {
-        transaction.set(membership, {
-          'access_code': normalizedCode,
-          'created_at': FieldValue.serverTimestamp(),
-        });
-      }
-    });
-    await _ensureClassMember(classId!);
-    return classId!;
+    return await _client.rpc('join_class_by_code', params: {
+      'p_access_code': normalizedCode,
+      'p_display_name': _memberName,
+    }) as String;
   }
 
   Future<void> renameClass(String classId, String name) async {
-    await (await _classDocument(classId)).update({'name': name});
+    await _client
+        .from('classes')
+        .update({'name': name.trim()}).eq('id', classId);
   }
 
   Future<void> deleteClass(String classId) async {
-    final batch = _firestore.batch();
-    batch.delete(_userCollection('classes').doc(classId));
-    batch.delete(_sharedClass(classId).collection('members').doc(_userId));
-    await batch.commit();
+    await _client
+        .from('class_members')
+        .delete()
+        .eq('class_id', classId)
+        .eq('user_id', _userId);
   }
 
   Future<List<ClassMember>> loadClassMembers(String classId) async {
-    await _ensureClassMember(classId);
-    final memberCollection = _sharedClass(classId).collection('members');
-    final snapshot = await memberCollection.orderBy('display_name').get();
-    return snapshot.docs
-        .map((document) => ClassMember(
-              id: document.id,
-              name: document.data()['display_name'] as String? ??
-                  'Usuario ${document.id.substring(0, 6)}',
+    final rows = await _client
+        .from('class_members')
+        .select('user_id, display_name')
+        .eq('class_id', classId)
+        .order('display_name');
+    return rows
+        .map((row) => ClassMember(
+              id: row['user_id'] as String,
+              name: row['display_name'] as String? ??
+                  'Usuario ${(row['user_id'] as String).substring(0, 6)}',
             ))
         .toList();
-  }
-
-  Future<void> _ensureClassMember(String classId) async {
-    final membership = await _userCollection('classes').doc(classId).get();
-    if (membership.data()?['access_code'] is! String) return;
-    final ownMember = _sharedClass(classId).collection('members').doc(_userId);
-    if ((await ownMember.get()).exists) return;
-    await ownMember.set({
-      'display_name': _memberName,
-      'created_at': FieldValue.serverTimestamp(),
-    });
   }
 
   Future<List<TaskItem>> loadMemberTasks({
     required String classId,
     required String memberId,
   }) async {
-    final snapshot = await _firestore
-        .collection('users')
-        .doc(memberId)
-        .collection('tasks')
-        .where('schedule_id', isEqualTo: classId)
-        .get();
-    return snapshot.docs
-        .map((document) => TaskItem.fromMap({
-              ...document.data(),
-              'id': document.id,
-            }))
-        .toList();
+    final rows = await _client
+        .from('tasks')
+        .select()
+        .eq('schedule_id', classId)
+        .eq('user_id', memberId);
+    return rows.map((row) => TaskItem.fromMap(row)).toList();
   }
 
   Future<List<ReminderItem>> loadMemberReminders({
     required String classId,
     required String memberId,
   }) async {
-    final snapshot = await _firestore
-        .collection('users')
-        .doc(memberId)
-        .collection('reminders')
-        .where('schedule_id', isEqualTo: classId)
-        .get();
-    return snapshot.docs
-        .map((document) => ReminderItem.fromMap({
-              ...document.data(),
-              'id': document.id,
-              'created_at': _createdAtDate(document.data()['created_at']),
-            }))
-        .toList();
+    final rows = await _client
+        .from('reminders')
+        .select()
+        .eq('schedule_id', classId)
+        .eq('user_id', memberId);
+    return rows.map((row) => ReminderItem.fromMap(row)).toList();
   }
 
   Future<void> createSchedule(String classId) async {
@@ -227,28 +187,27 @@ class TaskService {
     required Map<String, String> cells,
     required List<String> times,
   }) async {
-    await _userCollection('classes').doc(classId).update({
-      'has_schedule': hasSchedule,
-      'subjects': subjects.map((subject) => subject.toMap()).toList(),
-      'cells': cells,
-      'times': times,
-    });
+    await _client
+        .from('class_members')
+        .update({
+          'schedule': {
+            'has_schedule': hasSchedule,
+            'subjects': subjects.map((subject) => subject.toMap()).toList(),
+            'cells': cells,
+            'times': times,
+          },
+        })
+        .eq('class_id', classId)
+        .eq('user_id', _userId);
   }
-
-  Future<DocumentReference<Map<String, dynamic>>> _classDocument(
-      String classId) async {
-    final personalDocument = _userCollection('classes').doc(classId);
-    final membership = await personalDocument.get();
-    if (membership.data()?.containsKey('name') == true) {
-      return personalDocument;
-    }
-    return _sharedClass(classId);
-  }
-
-  DocumentReference<Map<String, dynamic>> _sharedClass(String classId) =>
-      _firestore.collection('classes').doc(classId);
 
   String _normalizeAccessCode(String value) => value.trim().toUpperCase();
+
+  static final _validAccessCode = RegExp(r'^[A-Z0-9]{6,12}$');
+  static final _random = Random.secure();
+
+  String _newSubjectId() =>
+      List.generate(20, (_) => _random.nextInt(16).toRadixString(16)).join();
 
   Future<String> saveSubject({
     required String classId,
@@ -257,11 +216,7 @@ class TaskService {
     required String color,
   }) async {
     final classItem = await _loadScheduleClass(classId);
-    final subjectId = _userCollection('classes')
-        .doc(classId)
-        .collection('subjectIds')
-        .doc()
-        .id;
+    final subjectId = _newSubjectId();
     await _savePersonalSchedule(
       classId,
       hasSchedule: classItem.hasSchedule,
@@ -379,34 +334,21 @@ class TaskService {
   }
 
   Future<List<TaskItem>> loadTasks() async {
-    final snapshot = await _userCollection('tasks')
-        .orderBy('created_at', descending: true)
-        .get();
-    return snapshot.docs
-        .map((document) => TaskItem.fromMap({
-              ...document.data(),
-              'id': document.id,
-            }))
-        .toList();
+    final rows = await _client
+        .from('tasks')
+        .select()
+        .eq('user_id', _userId)
+        .order('created_at', ascending: false);
+    return rows.map((row) => TaskItem.fromMap(row)).toList();
   }
 
   Future<List<ReminderItem>> loadReminders() async {
-    final snapshot = await _userCollection('reminders')
-        .orderBy('created_at', descending: true)
-        .get();
-    return snapshot.docs
-        .map((document) => ReminderItem.fromMap({
-              ...document.data(),
-              'id': document.id,
-              'created_at': _createdAtDate(document.data()['created_at']),
-            }))
-        .toList();
-  }
-
-  DateTime? _createdAtDate(Object? value) {
-    if (value is Timestamp) return value.toDate();
-    if (value is DateTime) return value;
-    return null;
+    final rows = await _client
+        .from('reminders')
+        .select()
+        .eq('user_id', _userId)
+        .order('created_at', ascending: false);
+    return rows.map((row) => ReminderItem.fromMap(row)).toList();
   }
 
   Future<String> saveTask({
@@ -419,7 +361,6 @@ class TaskService {
     required bool isExam,
     String? scheduleId,
   }) async {
-    final collection = _userCollection('tasks');
     final values = <String, dynamic>{
       'day': day,
       'subject': subject,
@@ -430,22 +371,30 @@ class TaskService {
     };
     if (scheduleId != null) values['schedule_id'] = scheduleId;
     if (id == null) {
+      values['user_id'] = _userId;
       values['completed'] = false;
-      values['created_at'] = FieldValue.serverTimestamp();
-      final document = await collection.add(values);
-      return document.id;
-    } else {
-      await collection.doc(id).update(values);
-      return id;
+      final row =
+          await _client.from('tasks').insert(values).select('id').single();
+      return row['id'] as String;
     }
+    await _client
+        .from('tasks')
+        .update(values)
+        .eq('id', id)
+        .eq('user_id', _userId);
+    return id;
   }
 
   Future<void> setTaskCompleted(String id, bool completed) async {
-    await _userCollection('tasks').doc(id).update({'completed': completed});
+    await _client
+        .from('tasks')
+        .update({'completed': completed})
+        .eq('id', id)
+        .eq('user_id', _userId);
   }
 
   Future<void> deleteTask(String id) async {
-    await _userCollection('tasks').doc(id).delete();
+    await _client.from('tasks').delete().eq('id', id).eq('user_id', _userId);
   }
 
   Future<void> saveReminder({
@@ -454,26 +403,37 @@ class TaskService {
     required String message,
     String? scheduleId,
   }) async {
-    final collection = _userCollection('reminders');
     final values = <String, dynamic>{
       'subject': subject,
       'message': message,
     };
     if (scheduleId != null) values['schedule_id'] = scheduleId;
     if (id == null) {
+      values['user_id'] = _userId;
       values['completed'] = false;
-      values['created_at'] = FieldValue.serverTimestamp();
-      await collection.add(values);
-    } else {
-      await collection.doc(id).update(values);
+      await _client.from('reminders').insert(values);
+      return;
     }
+    await _client
+        .from('reminders')
+        .update(values)
+        .eq('id', id)
+        .eq('user_id', _userId);
   }
 
   Future<void> setReminderCompleted(String id, bool completed) async {
-    await _userCollection('reminders').doc(id).update({'completed': completed});
+    await _client
+        .from('reminders')
+        .update({'completed': completed})
+        .eq('id', id)
+        .eq('user_id', _userId);
   }
 
   Future<void> deleteReminder(String id) async {
-    await _userCollection('reminders').doc(id).delete();
+    await _client
+        .from('reminders')
+        .delete()
+        .eq('id', id)
+        .eq('user_id', _userId);
   }
 }

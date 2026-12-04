@@ -50,7 +50,8 @@ const scheduleByDay = <String, List<String>>{
 
 DateTime mondayOf(DateTime date) {
   final localDate = DateTime(date.year, date.month, date.day);
-  return localDate.subtract(Duration(days: localDate.weekday - DateTime.monday));
+  return localDate
+      .subtract(Duration(days: localDate.weekday - DateTime.monday));
 }
 
 String dateKey(DateTime date) =>

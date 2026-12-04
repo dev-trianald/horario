@@ -3,14 +3,14 @@ import 'package:taskdam/models/task.dart';
 import 'package:taskdam/services/google_calendar_service.dart';
 
 void main() {
-  test('Calendar starts disconnected and Firebase sign-out clears its session',
+  test('Calendar starts disconnected and Supabase sign-out clears its session',
       () {
     final service = GoogleCalendarService();
 
     expect(service.isConnected, isFalse);
     expect(service.connectedEmail, isNull);
 
-    service.pauseForFirebaseSignOut();
+    service.pauseForSupabaseSignOut();
 
     expect(service.isConnected, isFalse);
     expect(service.connectedEmail, isNull);

@@ -4,7 +4,7 @@ Este archivo describe el estado actual del proyecto y sirve como registro obliga
 
 ## Propósito del proyecto
 
-TaskDAM es una aplicación Flutter para el alumnado de 2.º DAM. Permite gestionar:
+TaskDAM es una aplicación Flutter para el alumnado de 2.º DAM, con Supabase como backend de autenticación y datos. Permite gestionar:
 
 - Clases y códigos de acceso compartidos.
 - Horarios semanales configurables.
@@ -13,37 +13,39 @@ TaskDAM es una aplicación Flutter para el alumnado de 2.º DAM. Permite gestion
 - Recordatorios sin fecha.
 - Historial de tareas y recordatorios completados.
 - Sincronización opcional con Google Calendar.
-- Acceso mediante Firebase Authentication y datos personales en Cloud Firestore.
+- Acceso por correo/contraseña y Google mediante Supabase Auth.
+- Persistencia de clases, horarios, tareas y recordatorios en Supabase Postgres con RLS.
 
 La aplicación se publica como Flutter Web y Android desde el mismo código de `lib/`.
 
 ## Estado actual
 
-- Rama de trabajo de esta tanda: `cambiosNuevosNoviembre`.
-- El proyecto usa Flutter/Dart y Firebase.
+- Rama de trabajo de esta tanda: `migracion`.
+- El proyecto usa Flutter/Dart y Supabase; Firebase se mantiene únicamente como hosting web opcional y origen de la migración.
 - Android, iOS, web, Linux, Windows y macOS tienen carpetas de plataforma en el repositorio.
-- Firebase Authentication admite correo/contraseña y Google.
-- Los datos personales se guardan bajo `users/{uid}`.
-- Las clases compartidas se representan con `classes/{classId}`, `class_codes/{accessCode}` y `users/{uid}/classes/{classId}`.
+- Supabase Auth admite correo/contraseña y Google.
+- Las tablas `classes`, `class_members`, `tasks` y `reminders` están protegidas con RLS.
+- `supabase/schema.sql` es el esquema objetivo y `supabase/migrate_from_firebase.mjs` importa usuarios y datos desde Firebase en modo simulación por defecto.
 - La sincronización con Google Calendar conserva el token solo en memoria y requiere volver a conectar tras reiniciar la sesión o recargar.
-- Linux no dispone de soporte nativo en esta aplicación para Firebase Authentication/Cloud Firestore; debe usarse la versión web.
-- Existe `.github/workflows/build-android-apk.yml` para generar APK en las ramas `Restaurar2` y `calendario`.
+- Existe `.github/workflows/build-android-apk.yml` para generar APK en las ramas `Restaurar2`, `calendario` y `migracion`.
+- Los workflows requieren las variables de repositorio `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` y `GOOGLE_WEB_CLIENT_ID`.
 
 ## Mapa del repositorio
 
-- `lib/main.dart`: inicialización de Firebase, tema global seleccionable y selección de la pantalla principal o la página de configuración.
+- `lib/main.dart`: inicialización de Supabase, tema global seleccionable y selección de la pantalla principal o la página de configuración.
 - `lib/screens/home_screen.dart`: pantalla principal, calendario mensual, horarios, clases, tareas, recordatorios y navegación a Ajustes.
 - `lib/screens/settings_screen.dart`: gestión de cuenta, conexión de Google Calendar y selección de colores del tema.
 - `lib/theme/app_theme.dart`: paletas disponibles, persistencia de la selección y configuración global de `ThemeData`.
 - `lib/screens/edit_sheets.dart`: hojas modales para clases, códigos de acceso, asignaturas, horarios, tareas, recordatorios y autenticación.
-- `lib/services/task_service.dart`: acceso a Firestore, clases compartidas, horarios, tareas y recordatorios.
+- `lib/services/task_service.dart`: acceso a Supabase, clases compartidas, horarios, tareas y recordatorios.
 - `lib/services/google_calendar_service.dart`: autorización y sincronización de tareas como eventos de Google Calendar.
 - `lib/models/task.dart`: modelos de tareas, recordatorios y ordenación por proximidad de fecha.
 - `lib/models/schedule_class.dart`: modelo de clases, asignaturas, horarios y celdas.
 - `lib/data/schedule.dart`: datos iniciales, asignaturas, profesores, colores, franjas y utilidades de fechas.
-- `firestore.rules`: validación y autorización de Firestore.
+- `supabase/schema.sql`: tablas, funciones y políticas RLS.
 - `test/`: pruebas de servicios, widgets, calendario y ordenación.
-- `supabase/`: esquema antiguo conservado solo como referencia; no sustituye ni configura Firebase.
+- `supabase/migrate_from_firebase.mjs`: importador local en modo simulación por defecto; `--apply` habilita escrituras.
+- `supabase/package.json`: dependencias Node del importador.
 - `README.md`: instalación, configuración, despliegue, OAuth y publicación.
 - `.github/workflows/build-android-apk.yml`: construcción y publicación de APK como artefacto.
 
@@ -61,16 +63,16 @@ La aplicación se publica como Flutter Web y Android desde el mismo código de `
   - datos y constantes globales en `data/`.
 - Mantener nombres y textos visibles en español.
 - No incluir secretos OAuth, contraseñas, cuentas de servicio o claves privadas en Dart, HTML o workflows.
-- Cuando cambie el esquema de Firestore, actualizar `TaskService`, los modelos, las reglas y las pruebas correspondientes.
+- Cuando cambie el esquema de Supabase, actualizar `TaskService`, los modelos, `supabase/schema.sql` y las pruebas correspondientes.
 - Cuando cambie el calendario, comprobar creación, actualización, eliminación, comparación de cuenta y manejo de errores.
-- No marcar Linux como plataforma de Firebase aunque sí pueda compilarse: comprobar el comportamiento documentado en `ConfigurationPage`.
+- No incluir la clave `service_role` de Supabase en el cliente, en Git ni en variables de build.
 
 ## Flujo de ramas y publicación
 
-- Realizar estos cambios y los siguientes en la rama `cambiosNuevosNoviembre`, salvo que el usuario indique otra rama.
-- Al terminar cada solicitud de cambios, revisar `git status`, añadir los cambios de esa tarea y crear un commit en `cambiosNuevosNoviembre`.
+- Realizar estos cambios en la rama `migracion`, salvo que el usuario indique otra rama.
+- Al terminar cada solicitud de cambios, revisar `git status`, añadir los cambios de esta tarea y crear un commit en `migracion`.
 - No hacer `push` hasta que el usuario confirme explícitamente con «ok».
-- Después de ese «ok», revisar el estado, añadir y commitear cualquier cambio pendiente de esta tanda y publicar la rama con `git push origin cambiosNuevosNoviembre`.
+- Después de ese «ok», revisar el estado, añadir y commitear cualquier cambio pendiente de esta tanda y publicar la rama con `git push origin migracion`.
 - No incluir en el `add` archivos preexistentes o ajenos a la tarea. Si `git add .` incluiría archivos ajenos, añadir selectivamente los archivos de la tarea en lugar de incluirlos accidentalmente.
 - Usar mensajes de commit descriptivos e incluir el trailer `Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>`.
 
@@ -84,6 +86,8 @@ flutter test
 flutter run -d chrome
 flutter build web
 flutter build apk --release
+npm --prefix supabase install
+npm --prefix supabase run migrate:firebase
 ```
 
 Para desplegar Hosting:
@@ -92,13 +96,16 @@ Para desplegar Hosting:
 firebase deploy --only hosting --project horario-eba89
 ```
 
-Para publicar las reglas:
-
-```sh
-firebase deploy --only firestore:rules --project TU_PROJECT_ID
-```
-
 ## Registro histórico de cambios realizados
+
+### Migración a Supabase
+
+- Se migró el cliente Flutter de Firebase Auth/Firestore a Supabase Auth y Postgres con RLS.
+- Se añadió `supabase/schema.sql` y un importador Firebase→Supabase en modo simulación por defecto; la ejecución real requiere `--apply` y credenciales locales.
+- `supabase_flutter` está fijado en 2.8.4 y usa `anonKey` para mantener compatibilidad con el mínimo Dart 3.6 declarado.
+- Se actualizaron README y workflows para configurar claves públicas de build y documentar OAuth, SMTP y recuperación de contraseña.
+- No se ha ejecutado la importación real ni se han configurado credenciales de los proyectos.
+- Validación: `flutter pub get`, `node --check supabase/migrate_from_firebase.mjs`, `flutter analyze`, `flutter test`, `flutter build web --release --base-href /horario/` y `flutter build apk --release` pasaron.
 
 ### Migración y base de la aplicación
 

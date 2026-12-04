@@ -1,5 +1,5 @@
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../theme/app_theme.dart';
 import 'edit_sheets.dart';
@@ -7,14 +7,14 @@ import 'edit_sheets.dart';
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({
     super.key,
-    required this.auth,
+    required this.client,
     required this.themeController,
     required this.isCalendarConnected,
     required this.isCalendarBusy,
     required this.onToggleCalendar,
   });
 
-  final FirebaseAuth auth;
+  final SupabaseClient client;
   final AppThemeController themeController;
   final bool Function() isCalendarConnected;
   final bool Function() isCalendarBusy;
@@ -33,7 +33,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      builder: (context) => AuthSheet(auth: widget.auth),
+      builder: (context) => AuthSheet(client: widget.client),
     );
   }
 
@@ -57,7 +57,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _signOut() async {
     setState(() => _accountError = null);
     try {
-      await widget.auth.signOut();
+      await widget.client.auth.signOut();
     } catch (error) {
       if (mounted) {
         setState(() => _accountError = 'No se pudo cerrar sesión: $error');
@@ -83,9 +83,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 Card(
                   child: Padding(
                     padding: const EdgeInsets.all(16),
-                    child: StreamBuilder<User?>(
-                      stream: widget.auth.authStateChanges(),
-                      initialData: widget.auth.currentUser,
+                    child: StreamBuilder<AuthState>(
+                      stream: widget.client.auth.onAuthStateChange,
                       builder: (context, snapshot) {
                         if (snapshot.hasError) {
                           return Text(
@@ -95,7 +94,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             ),
                           );
                         }
-                        final user = snapshot.data;
+                        final user = snapshot.data?.session?.user ??
+                            widget.client.auth.currentUser;
                         if (user == null) {
                           return Column(
                             crossAxisAlignment: CrossAxisAlignment.start,

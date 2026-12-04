@@ -1,9 +1,9 @@
-import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
-import 'package:firebase_auth_mocks/firebase_auth_mocks.dart';
-import 'package:taskdam/data/schedule.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:taskdam/data/schedule.dart';
 import 'package:taskdam/models/schedule_class.dart';
 import 'package:taskdam/services/task_service.dart';
+
+import 'support/memory_supabase.dart';
 
 void main() {
   test('schedule is complete only when all thirty cells are assigned', () {
@@ -38,13 +38,13 @@ void main() {
     expect(incompleteClass.isComplete, isFalse);
   });
 
-  test('stores and loads tasks inside the signed-in user path', () async {
-    final auth = MockFirebaseAuth(
-      signedIn: true,
-      mockUser: MockUser(uid: 'student-a', email: 'student@example.com'),
+  test('stores tasks with the signed-in Supabase user', () async {
+    final backend = MemorySupabase();
+    final client = await backend.clientFor(
+      uid: 'student-a',
+      email: 'student@example.com',
     );
-    final firestore = FakeFirebaseFirestore();
-    final service = TaskService(firestore, auth);
+    final service = TaskService(client);
 
     await service.saveTask(
       day: 'Lunes',
@@ -61,54 +61,55 @@ void main() {
     expect(tasks.single.subject, 'IP2');
     expect(tasks.single.weekStart, DateTime(2026, 9, 28));
     expect(tasks.single.scheduleId, 'dam-2');
-
-    final otherUserTasks = await firestore
-        .collection('users')
-        .doc('student-b')
-        .collection('tasks')
-        .get();
-    expect(otherUserTasks.docs, isEmpty);
+    expect(
+      backend.rows('tasks', where: {'user_id': 'student-b'}),
+      isEmpty,
+    );
   });
 
-  test('keeps existing per-user classes usable as private schedules', () async {
-    final auth = MockFirebaseAuth(
-      signedIn: true,
-      mockUser: MockUser(uid: 'student-a', email: 'student@example.com'),
+  test('keeps imported personal schedules editable', () async {
+    final backend = MemorySupabase();
+    final client = await backend.clientFor(
+      uid: 'student-a',
+      email: 'student@example.com',
     );
-    final firestore = FakeFirebaseFirestore();
-    final legacyClass = firestore
-        .collection('users')
-        .doc('student-a')
-        .collection('classes')
-        .doc('legacy-class');
-    await legacyClass.set({
+    backend.seed('classes', {
+      'id': 'legacy-class',
       'name': 'Horario anterior',
+      'access_code': null,
+      'owner_id': 'student-a',
       'has_schedule': false,
       'subjects': <Map<String, dynamic>>[],
       'cells': <String, String>{},
-      'created_at': DateTime(2025, 9, 1),
+      'times': classTimes,
+      'created_at': DateTime(2025, 9, 1).toIso8601String(),
     });
-    final service = TaskService(firestore, auth);
+    backend.seed('class_members', {
+      'class_id': 'legacy-class',
+      'user_id': 'student-a',
+      'access_code': null,
+      'schedule': null,
+      'created_at': DateTime(2025, 9, 1).toIso8601String(),
+    });
+    final service = TaskService(client);
 
     expect((await service.loadClasses()).single.name, 'Horario anterior');
     await service.createSchedule('legacy-class');
     await service.renameClass('legacy-class', 'Horario actualizado');
 
-    final saved = await legacyClass.get();
-    expect(saved.data()?['has_schedule'], isTrue);
-    expect(saved.data()?['name'], 'Horario actualizado');
-    expect(
-      (await firestore.collection('classes').doc('legacy-class').get()).exists,
-      isFalse,
-    );
+    expect(backend.row('classes', id: 'legacy-class')?['name'],
+        'Horario actualizado');
+    expect(backend.rows('class_members').single['schedule']['has_schedule'],
+        isTrue);
   });
 
   test('creates a class schedule and moves or clears its cells', () async {
-    final auth = MockFirebaseAuth(
-      signedIn: true,
-      mockUser: MockUser(uid: 'student-a', email: 'student@example.com'),
+    final backend = MemorySupabase();
+    final client = await backend.clientFor(
+      uid: 'student-a',
+      email: 'student@example.com',
     );
-    final service = TaskService(FakeFirebaseFirestore(), auth);
+    final service = TaskService(client);
 
     final classId = await service.createClass('2º DAM', 'DAM2026');
     expect((await service.loadClasses()).single.hasSchedule, isFalse);
@@ -185,11 +186,12 @@ void main() {
   });
 
   test('creates a new class with a copy of an existing schedule', () async {
-    final auth = MockFirebaseAuth(
-      signedIn: true,
-      mockUser: MockUser(uid: 'student-a', email: 'student@example.com'),
+    final backend = MemorySupabase();
+    final client = await backend.clientFor(
+      uid: 'student-a',
+      email: 'student@example.com',
     );
-    final service = TaskService(FakeFirebaseFirestore(), auth);
+    final service = TaskService(client);
     final originalId = await service.createClass('Horario original', 'ORIGEN');
     await service.createSchedule(originalId);
     final subjectId = await service.saveSubject(
@@ -221,26 +223,28 @@ void main() {
     expect(copied.cells['Lunes_0'], subjectId);
   });
 
-  test('deletes a class from the signed-in user collection', () async {
-    final auth = MockFirebaseAuth(
-      signedIn: true,
-      mockUser: MockUser(uid: 'student-a', email: 'student@example.com'),
+  test('leaves a class without deleting shared data', () async {
+    final backend = MemorySupabase();
+    final client = await backend.clientFor(
+      uid: 'student-a',
+      email: 'student@example.com',
     );
-    final service = TaskService(FakeFirebaseFirestore(), auth);
+    final service = TaskService(client);
     final classId = await service.createClass('2º DAM', 'DAM2026');
 
     await service.deleteClass(classId);
 
     expect(await service.loadClasses(), isEmpty);
+    expect(backend.row('classes', id: classId), isNotNull);
   });
 
-  test('joins shared schedules while keeping tasks private per user', () async {
-    final firestore = FakeFirebaseFirestore();
-    final creatorAuth = MockFirebaseAuth(
-      signedIn: true,
-      mockUser: MockUser(uid: 'creator', email: 'creator@example.com'),
-    );
-    final creator = TaskService(firestore, creatorAuth);
+  test('shares member tasks while keeping each member own task list private',
+      () async {
+    final backend = MemorySupabase();
+    final creator = TaskService(await backend.clientFor(
+      uid: 'creator',
+      email: 'creator@example.com',
+    ));
     final classId = await creator.createClass('2º DAM', 'DAM2026');
     await creator.createSchedule(classId);
     final subjectId = await creator.saveSubject(
@@ -270,15 +274,14 @@ void main() {
       scheduleId: classId,
     );
 
-    final studentAuth = MockFirebaseAuth(
-      signedIn: true,
-      mockUser: MockUser(uid: 'student', email: 'student@example.com'),
-    );
-    final student = TaskService(firestore, studentAuth);
+    final student = TaskService(await backend.clientFor(
+      uid: 'student',
+      email: 'student@example.com',
+    ));
     expect(await student.joinClass(' dam2026 '), classId);
     final joinedClass = (await student.loadClasses()).single;
     expect(joinedClass.name, '2º DAM');
-    expect(joinedClass.cells['Lunes_0'], subjectId);
+    expect(joinedClass.cells, isEmpty);
     expect(await student.loadTasks(), isEmpty);
     expect(
       (await student.loadClassMembers(classId)).map((member) => member.id),
@@ -320,21 +323,13 @@ void main() {
     expect((await student.loadTasks()).single.message, 'Tarea privada');
   });
 
-  test('registers existing class members when they open the member list',
-      () async {
-    final firestore = FakeFirebaseFirestore();
-    final auth = MockFirebaseAuth(
-      signedIn: true,
-      mockUser: MockUser(uid: 'existing-user', email: 'existing@example.com'),
-    );
-    final service = TaskService(firestore, auth);
+  test('loads the class creator as a member', () async {
+    final backend = MemorySupabase();
+    final service = TaskService(await backend.clientFor(
+      uid: 'existing-user',
+      email: 'existing@example.com',
+    ));
     final classId = await service.createClass('2º DAM', 'DAM2026');
-    await firestore
-        .collection('classes')
-        .doc(classId)
-        .collection('members')
-        .doc('existing-user')
-        .delete();
 
     final members = await service.loadClassMembers(classId);
 
@@ -342,11 +337,10 @@ void main() {
   });
 
   test('rejects duplicate class access codes', () async {
-    final auth = MockFirebaseAuth(
-      signedIn: true,
-      mockUser: MockUser(uid: 'student-a', email: 'student@example.com'),
-    );
-    final service = TaskService(FakeFirebaseFirestore(), auth);
+    final service = TaskService(await MemorySupabase().clientFor(
+      uid: 'student-a',
+      email: 'student@example.com',
+    ));
     await service.createClass('2º DAM', 'DAM2026');
 
     await expectLater(
@@ -355,12 +349,11 @@ void main() {
     );
   });
 
-  test('creates and completes reminders in Firestore', () async {
-    final auth = MockFirebaseAuth(
-      signedIn: true,
-      mockUser: MockUser(uid: 'student-a', email: 'student@example.com'),
-    );
-    final service = TaskService(FakeFirebaseFirestore(), auth);
+  test('creates and completes reminders in Supabase', () async {
+    final service = TaskService(await MemorySupabase().clientFor(
+      uid: 'student-a',
+      email: 'student@example.com',
+    ));
 
     await service.saveReminder(subject: 'PSP', message: 'Repasar sockets');
     var reminders = await service.loadReminders();
@@ -370,5 +363,47 @@ void main() {
     await service.setReminderCompleted(reminders.single.id, true);
     reminders = await service.loadReminders();
     expect(reminders.single.completed, isTrue);
+  });
+
+  test('keeps task and reminder class links when edits omit a schedule id',
+      () async {
+    final backend = MemorySupabase();
+    final service = TaskService(await backend.clientFor(
+      uid: 'student-a',
+      email: 'student@example.com',
+    ));
+    final classId = await service.createClass('2º DAM', 'DAM2026');
+    final taskId = await service.saveTask(
+      day: 'Lunes',
+      subject: 'IP2',
+      message: 'Preparar la práctica',
+      color: '#59666A',
+      weekStart: DateTime(2026, 9, 28),
+      isExam: false,
+      scheduleId: classId,
+    );
+    await service.saveTask(
+      id: taskId,
+      day: 'Lunes',
+      subject: 'IP2',
+      message: 'Práctica actualizada',
+      color: '#59666A',
+      weekStart: DateTime(2026, 9, 28),
+      isExam: false,
+    );
+    await service.saveReminder(
+      subject: 'IP2',
+      message: 'Repasar sockets',
+      scheduleId: classId,
+    );
+    final reminder = (await service.loadReminders()).single;
+    await service.saveReminder(
+      id: reminder.id,
+      subject: 'IP2',
+      message: 'Repasar sockets actualizado',
+    );
+
+    expect(backend.row('tasks', id: taskId)?['schedule_id'], classId);
+    expect(backend.row('reminders', id: reminder.id)?['schedule_id'], classId);
   });
 }

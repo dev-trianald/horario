@@ -14,3 +14,7 @@ ios/Flutter/ephemeral/
 ios/Pods/
 ios/.symlinks/
 web/flutter_service_worker.js
+supabase/node_modules/
+supabase/migration/firebase-service-account.json
+supabase/migration/.env
+supabase/migration/*.json

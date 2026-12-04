@@ -1,5 +1,3 @@
-import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
-import 'package:firebase_auth_mocks/firebase_auth_mocks.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -10,17 +8,17 @@ import 'package:taskdam/models/task.dart';
 import 'package:taskdam/services/task_service.dart';
 import 'package:taskdam/screens/home_screen.dart';
 
+import 'support/memory_supabase.dart';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   testWidgets('signed-out class home opens social sign-in options',
       (tester) async {
+    final client = await MemorySupabase().clientFor();
     await tester.pumpWidget(MaterialApp(
-      home: HomeScreen(
-        auth: MockFirebaseAuth(),
-        firestore: FakeFirebaseFirestore(),
-      ),
+      home: HomeScreen(client: client),
     ));
     await tester.pumpAndSettle();
 
@@ -42,12 +40,12 @@ void main() {
       tester.view.resetPhysicalSize();
       tester.view.resetDevicePixelRatio();
     });
-    final firestore = FakeFirebaseFirestore();
-    final auth = MockFirebaseAuth(
-      signedIn: true,
-      mockUser: MockUser(uid: 'offline-student', email: 'student@example.com'),
+    final backend = MemorySupabase();
+    final client = await backend.clientFor(
+      uid: 'offline-student',
+      email: 'student@example.com',
     );
-    final service = TaskService(firestore, auth);
+    final service = TaskService(client);
     await service.createClass(
       '2º DAM',
       'OFFLINE1',
@@ -66,13 +64,19 @@ void main() {
         cells: {'Lunes_0': 'programacion'},
       ),
     );
+    expect(
+      (await service.loadClasses()).single.subjects.single.name,
+      'Programación',
+    );
     await tester.pumpWidget(MaterialApp(
-      home: HomeScreen(auth: auth, firestore: firestore),
+      home: HomeScreen(client: client),
     ));
     await tester.pumpAndSettle();
     await tester.tap(find.text('2º DAM').first);
     await tester.pumpAndSettle();
-    await auth.signOut();
+    await tester.tap(find.text('Lunes').first);
+    await tester.pumpAndSettle();
+    await client.auth.signOut();
     await tester.pumpAndSettle();
 
     expect(find.text('Horario guardado · Solo lectura'), findsOneWidget);
@@ -85,12 +89,13 @@ void main() {
     await tester.pumpWidget(MaterialApp(
       home: HomeScreen(
         key: const ValueKey('offline-restart'),
-        auth: MockFirebaseAuth(),
-        firestore: firestore,
+        client: await backend.clientFor(),
       ),
     ));
     await tester.pumpAndSettle();
     expect(find.text('Horario guardado · Solo lectura'), findsOneWidget);
+    await tester.tap(find.text('Lunes').first);
+    await tester.pumpAndSettle();
     expect(find.text('Programación'), findsOneWidget);
     tester.view.physicalSize = const Size(1440, 900);
     await tester.pumpAndSettle();
@@ -101,11 +106,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(
       home: HomeScreen(
         key: const ValueKey('different-account'),
-        auth: MockFirebaseAuth(
-          signedIn: true,
-          mockUser: MockUser(uid: 'different-student'),
-        ),
-        firestore: firestore,
+        client: await backend.clientFor(uid: 'different-student'),
       ),
     ));
     await tester.pumpAndSettle();
@@ -122,7 +123,7 @@ void main() {
       tester.view.resetPhysicalSize();
       tester.view.resetDevicePixelRatio();
     });
-    await tester.pumpWidget(_app());
+    await tester.pumpWidget(await _app());
     await tester.pumpAndSettle();
 
     expect(find.text('Mis clases'), findsNWidgets(3));
@@ -148,15 +149,15 @@ void main() {
       tester.view.resetPhysicalSize();
       tester.view.resetDevicePixelRatio();
     });
-    final firestore = FakeFirebaseFirestore();
+    final backend = MemorySupabase();
+    final creatorClient = await backend.clientFor(
+      uid: 'creator',
+      email: 'creator@example.com',
+    );
     await tester.pumpWidget(MaterialApp(
       home: HomeScreen(
         key: const ValueKey('student-account'),
-        auth: MockFirebaseAuth(
-          signedIn: true,
-          mockUser: MockUser(uid: 'creator', email: 'creator@example.com'),
-        ),
-        firestore: firestore,
+        client: creatorClient,
       ),
     ));
     await tester.pumpAndSettle();
@@ -164,11 +165,10 @@ void main() {
 
     await tester.pumpWidget(MaterialApp(
       home: HomeScreen(
-        auth: MockFirebaseAuth(
-          signedIn: true,
-          mockUser: MockUser(uid: 'student', email: 'student@example.com'),
+        client: await backend.clientFor(
+          uid: 'student',
+          email: 'student@example.com',
         ),
-        firestore: firestore,
       ),
     ));
     await tester.pumpAndSettle();
@@ -192,14 +192,12 @@ void main() {
       tester.view.resetPhysicalSize();
       tester.view.resetDevicePixelRatio();
     });
-    final firestore = FakeFirebaseFirestore();
-    final owner = TaskService(
-      firestore,
-      MockFirebaseAuth(
-        signedIn: true,
-        mockUser: MockUser(uid: 'class-owner', email: 'owner@example.com'),
-      ),
+    final backend = MemorySupabase();
+    final ownerClient = await backend.clientFor(
+      uid: 'class-owner',
+      email: 'owner@example.com',
     );
+    final owner = TaskService(ownerClient);
     final classId = await owner.createClass('2º DAM', 'DAM2026');
     final sharedExamTaskId = await owner.saveTask(
       day: 'Lunes',
@@ -232,14 +230,14 @@ void main() {
       message: 'Recordatorio pendiente compartido',
       scheduleId: classId,
     );
-    final viewerAuth = MockFirebaseAuth(
-      signedIn: true,
-      mockUser: MockUser(uid: 'class-viewer', email: 'viewer@example.com'),
+    final viewerClient = await backend.clientFor(
+      uid: 'class-viewer',
+      email: 'viewer@example.com',
     );
-    await TaskService(firestore, viewerAuth).joinClass('DAM2026');
+    await TaskService(viewerClient).joinClass('DAM2026');
 
     await tester.pumpWidget(MaterialApp(
-      home: HomeScreen(auth: viewerAuth, firestore: firestore),
+      home: HomeScreen(client: viewerClient),
     ));
     await tester.pumpAndSettle();
     await tester.tap(find.text('2º DAM').first);
@@ -300,17 +298,11 @@ void main() {
     await tester.ensureVisible(addExamButton);
     await tester.tap(addExamButton);
     await tester.pumpAndSettle();
-    final viewerTasks = await firestore
-        .collection('users')
-        .doc('class-viewer')
-        .collection('tasks')
-        .get();
-    expect(viewerTasks.docs, hasLength(1));
-    expect(viewerTasks.docs.single.data(), containsPair('is_exam', true));
-    expect(
-      viewerTasks.docs.single.data(),
-      containsPair('schedule_id', classId),
-    );
+    final viewerTasks =
+        backend.rows('tasks', where: {'user_id': 'class-viewer'});
+    expect(viewerTasks, hasLength(1));
+    expect(viewerTasks.single, containsPair('is_exam', true));
+    expect(viewerTasks.single, containsPair('schedule_id', classId));
 
     await tester.tap(find
         .byKey(const ValueKey('member-calendar-date-class-owner-2026-09-29')));
@@ -344,16 +336,10 @@ void main() {
     await tester.ensureVisible(lastAddButton);
     await tester.tap(lastAddButton);
     await tester.pumpAndSettle();
-    final viewerReminders = await firestore
-        .collection('users')
-        .doc('class-viewer')
-        .collection('reminders')
-        .get();
-    expect(viewerReminders.docs, hasLength(1));
-    expect(
-      viewerReminders.docs.single.data(),
-      containsPair('schedule_id', classId),
-    );
+    final viewerReminders =
+        backend.rows('reminders', where: {'user_id': 'class-viewer'});
+    expect(viewerReminders, hasLength(1));
+    expect(viewerReminders.single, containsPair('schedule_id', classId));
     expect(find.text('Agregado a tu horario'), findsOneWidget);
   });
 
@@ -366,7 +352,7 @@ void main() {
       tester.view.resetPhysicalSize();
       tester.view.resetDevicePixelRatio();
     });
-    await tester.pumpWidget(_app());
+    await tester.pumpWidget(await _app());
     await tester.pumpAndSettle();
     await _createClassAndSchedule(tester);
 
@@ -395,16 +381,13 @@ void main() {
       tester.view.resetPhysicalSize();
       tester.view.resetDevicePixelRatio();
     });
-    final firestore = FakeFirebaseFirestore();
+    final backend = MemorySupabase();
+    final client = await backend.clientFor(
+      uid: 'schedule-editor',
+      email: 'editor@example.com',
+    );
     await tester.pumpWidget(MaterialApp(
-      home: HomeScreen(
-        auth: MockFirebaseAuth(
-          signedIn: true,
-          mockUser:
-              MockUser(uid: 'schedule-editor', email: 'editor@example.com'),
-        ),
-        firestore: firestore,
-      ),
+      home: HomeScreen(client: client),
     ));
     await tester.pumpAndSettle();
     await _createClassAndSchedule(tester);
@@ -430,12 +413,9 @@ void main() {
         .onPressed!
         .call();
     await tester.pumpAndSettle();
-    var memberships = await firestore
-        .collection('users')
-        .doc('schedule-editor')
-        .collection('classes')
-        .get();
-    expect(memberships.docs.single.data()['times'].first, '08:30 - 09:30');
+    var schedule = backend.rows('class_members').single['schedule']
+        as Map<String, dynamic>;
+    expect(schedule['times'].first, '08:30 - 09:30');
 
     await tester.tap(find.text('Editar asignaturas'));
     await tester.pumpAndSettle();
@@ -449,12 +429,9 @@ void main() {
         find.widgetWithText(FilledButton, 'Guardar cambios');
     tester.widget<FilledButton>(saveSubjectButton).onPressed!.call();
     await tester.pumpAndSettle();
-    memberships = await firestore
-        .collection('users')
-        .doc('schedule-editor')
-        .collection('classes')
-        .get();
-    var savedSubject = memberships.docs.single.data()['subjects'].first as Map;
+    schedule = backend.rows('class_members').single['schedule']
+        as Map<String, dynamic>;
+    var savedSubject = schedule['subjects'].first as Map;
     expect(savedSubject['name'], 'Desarrollo');
     expect(savedSubject['teacher'], 'María');
     expect(savedSubject['color'], '#59666a');
@@ -462,14 +439,11 @@ void main() {
   });
 
   test('schedule edits are private to each class member', () async {
-    final firestore = FakeFirebaseFirestore();
-    final ownerService = TaskService(
-      firestore,
-      MockFirebaseAuth(
-        signedIn: true,
-        mockUser: MockUser(uid: 'schedule-owner', email: 'owner@example.com'),
-      ),
-    );
+    final backend = MemorySupabase();
+    final ownerService = TaskService(await backend.clientFor(
+      uid: 'schedule-owner',
+      email: 'owner@example.com',
+    ));
     const initialSchedule = ScheduleClass(
       id: 'template',
       name: 'Horario inicial',
@@ -498,13 +472,10 @@ void main() {
     );
     expect((await ownerService.loadClasses()).single.cells, isEmpty);
 
-    final viewerService = TaskService(
-      firestore,
-      MockFirebaseAuth(
-        signedIn: true,
-        mockUser: MockUser(uid: 'schedule-viewer', email: 'viewer@example.com'),
-      ),
-    );
+    final viewerService = TaskService(await backend.clientFor(
+      uid: 'schedule-viewer',
+      email: 'viewer@example.com',
+    ));
     await viewerService.joinClass('DAM2026');
     expect(
       (await viewerService.loadClasses()).single.cells['Lunes_0'],
@@ -553,11 +524,10 @@ void main() {
         'Matemáticas');
     expect((await ownerService.loadClasses()).single.times.first,
         classTimes.first);
-    final sharedClass =
-        await firestore.collection('classes').doc(classId).get();
-    expect(sharedClass.data()?['cells'], {'Lunes_0': 'math'});
-    expect(sharedClass.data()?['subjects'], hasLength(1));
-    expect(sharedClass.data()?['times'], classTimes);
+    final sharedClass = backend.row('classes', id: classId);
+    expect(sharedClass?['cells'], {'Lunes_0': 'math'});
+    expect(sharedClass?['subjects'], hasLength(1));
+    expect(sharedClass?['times'], classTimes);
   });
 
   testWidgets('renames the selected class from its title action',
@@ -569,7 +539,7 @@ void main() {
       tester.view.resetPhysicalSize();
       tester.view.resetDevicePixelRatio();
     });
-    await tester.pumpWidget(_app());
+    await tester.pumpWidget(await _app());
     await tester.pumpAndSettle();
     await _createClassAndSchedule(tester);
 
@@ -592,7 +562,7 @@ void main() {
       tester.view.resetPhysicalSize();
       tester.view.resetDevicePixelRatio();
     });
-    await tester.pumpWidget(_app());
+    await tester.pumpWidget(await _app());
     await tester.pumpAndSettle();
     await _createClassAndSchedule(tester);
 
@@ -621,7 +591,7 @@ void main() {
       tester.view.resetPhysicalSize();
       tester.view.resetDevicePixelRatio();
     });
-    await tester.pumpWidget(_app());
+    await tester.pumpWidget(await _app());
     await tester.pumpAndSettle();
     await _createClassAndSchedule(tester);
 
@@ -646,7 +616,7 @@ void main() {
       tester.view.resetPhysicalSize();
       tester.view.resetDevicePixelRatio();
     });
-    await tester.pumpWidget(_app());
+    await tester.pumpWidget(await _app());
     await tester.pumpAndSettle();
     await _createClassAndSchedule(tester);
 
@@ -676,7 +646,7 @@ void main() {
       tester.view.resetPhysicalSize();
       tester.view.resetDevicePixelRatio();
     });
-    await tester.pumpWidget(_app());
+    await tester.pumpWidget(await _app());
     await tester.pumpAndSettle();
     await _createClassAndSchedule(tester);
 
@@ -703,7 +673,7 @@ void main() {
       tester.view.resetDevicePixelRatio();
       tester.platformDispatcher.clearTextScaleFactorTestValue();
     });
-    await tester.pumpWidget(_app());
+    await tester.pumpWidget(await _app());
     await tester.pumpAndSettle();
     await _createClassAndSchedule(tester);
 
@@ -727,12 +697,12 @@ void main() {
       tester.view.resetPhysicalSize();
       tester.view.resetDevicePixelRatio();
     });
-    final firestore = FakeFirebaseFirestore();
-    final auth = MockFirebaseAuth(
-      signedIn: true,
-      mockUser: MockUser(uid: 'calendar-student', email: 'student@example.com'),
+    final backend = MemorySupabase();
+    final client = await backend.clientFor(
+      uid: 'calendar-student',
+      email: 'student@example.com',
     );
-    final service = TaskService(firestore, auth);
+    final service = TaskService(client);
     final classId = await service.createClass(
       '2º DAM',
       'CAL2026',
@@ -777,7 +747,7 @@ void main() {
     }
 
     await tester.pumpWidget(MaterialApp(
-      home: HomeScreen(auth: auth, firestore: firestore),
+      home: HomeScreen(client: client),
     ));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(NavigationDestination, 'Calendario'));
@@ -811,13 +781,8 @@ void main() {
         find.byType(TextFormField).first, 'Entregar práctica actualizada');
     await tester.tap(find.widgetWithText(FilledButton, 'Guardar'));
     await tester.pumpAndSettle();
-    final updatedTask = await firestore
-        .collection('users')
-        .doc('calendar-student')
-        .collection('tasks')
-        .doc(initialTaskId)
-        .get();
-    expect(updatedTask.data()?['message'], 'Entregar práctica actualizada');
+    final updatedTask = backend.row('tasks', id: initialTaskId);
+    expect(updatedTask?['message'], 'Entregar práctica actualizada');
 
     await tester.tapAt(tester.getTopLeft(taskCell) + const Offset(14, 15));
     await tester.pumpAndSettle();
@@ -851,15 +816,9 @@ void main() {
     await drag.up();
     await tester.pumpAndSettle();
 
-    final movedDocument = await firestore
-        .collection('users')
-        .doc('calendar-student')
-        .collection('tasks')
-        .doc(draggedTaskId)
-        .get();
-    expect(
-        movedDocument.data()?['day'], calendarWeekdays[targetDate.weekday - 1]);
-    expect(movedDocument.data()?['week_start'], dateKey(mondayOf(targetDate)));
+    final movedDocument = backend.row('tasks', id: draggedTaskId);
+    expect(movedDocument?['day'], calendarWeekdays[targetDate.weekday - 1]);
+    expect(movedDocument?['week_start'], dateKey(mondayOf(targetDate)));
     expect(
         find.byKey(ValueKey('calendar-drag-$draggedTaskId')), findsOneWidget);
     expect(
@@ -893,14 +852,11 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Guardar'));
     await tester.pumpAndSettle();
 
-    final savedTasks = await firestore
-        .collection('users')
-        .doc('calendar-student')
-        .collection('tasks')
-        .get();
-    expect(savedTasks.docs, hasLength(4));
+    final savedTasks =
+        backend.rows('tasks', where: {'user_id': 'calendar-student'});
+    expect(savedTasks, hasLength(4));
     expect(
-      savedTasks.docs.map((document) => document.data()).any((task) =>
+      savedTasks.any((task) =>
           task['day'] == 'Sábado' &&
           task['week_start'] == dateKey(mondayOf(saturdayDate))),
       isTrue,
@@ -912,14 +868,13 @@ void main() {
       findsOneWidget,
     );
 
-    final createdTask = savedTasks.docs.singleWhere(
-      (document) => document.data()['message'] == 'Repasar apuntes',
-    );
+    final createdTask =
+        savedTasks.singleWhere((task) => task['message'] == 'Repasar apuntes');
     await tester.tapAt(tester.getTopLeft(saturdayCell) + const Offset(14, 15));
     await tester.pumpAndSettle();
     expect(find.text('Repasar apuntes'), findsOneWidget);
     final deleteTaskButton = find.byKey(
-      ValueKey('calendar-day-task-delete-${createdTask.id}'),
+      ValueKey('calendar-day-task-delete-${createdTask['id']}'),
     );
     expect(deleteTaskButton, findsOneWidget);
     await tester.tap(deleteTaskButton);
@@ -927,13 +882,8 @@ void main() {
     expect(find.text('¿Eliminar esta tarea?'), findsOneWidget);
     await tester.tap(find.widgetWithText(FilledButton, 'Eliminar'));
     await tester.pumpAndSettle();
-    final deletedTask = await firestore
-        .collection('users')
-        .doc('calendar-student')
-        .collection('tasks')
-        .doc(createdTask.id)
-        .get();
-    expect(deletedTask.exists, isFalse);
+    final deletedTask = backend.row('tasks', id: createdTask['id'] as String);
+    expect(deletedTask, isNull);
 
     await tester.tap(find.widgetWithText(NavigationDestination, 'Mis clases'));
     await tester.pumpAndSettle();
@@ -949,15 +899,13 @@ void main() {
   });
 }
 
-Widget _app() => MaterialApp(
-      home: HomeScreen(
-        auth: MockFirebaseAuth(
-          signedIn: true,
-          mockUser: MockUser(uid: 'student-a', email: 'student@example.com'),
-        ),
-        firestore: FakeFirebaseFirestore(),
-      ),
-    );
+Future<Widget> _app() async {
+  final client = await MemorySupabase().clientFor(
+    uid: 'student-a',
+    email: 'student@example.com',
+  );
+  return MaterialApp(home: HomeScreen(client: client));
+}
 
 Future<void> _createClassAndSchedule(WidgetTester tester) async {
   await tester.tap(find.text('Crear clase').first);

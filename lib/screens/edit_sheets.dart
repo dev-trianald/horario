@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:intl/intl.dart';
 import 'package:google_sign_in/google_sign_in.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../data/schedule.dart';
 import '../models/schedule_class.dart';
@@ -857,9 +857,9 @@ class _ReminderEditorSheetState extends State<ReminderEditorSheet> {
 }
 
 class AuthSheet extends StatefulWidget {
-  const AuthSheet({super.key, required this.auth});
+  const AuthSheet({super.key, required this.client});
 
-  final FirebaseAuth auth;
+  final SupabaseClient client;
 
   @override
   State<AuthSheet> createState() => _AuthSheetState();
@@ -872,6 +872,10 @@ class _AuthSheetState extends State<AuthSheet> {
   bool _createAccount = false;
   bool _submitting = false;
   String? _feedback;
+
+  String get _authRedirectUrl => kIsWeb
+      ? Uri.base.origin + Uri.base.path
+      : 'io.supabase.taskdam://login-callback';
 
   @override
   void dispose() {
@@ -888,23 +892,30 @@ class _AuthSheetState extends State<AuthSheet> {
     });
     try {
       if (_createAccount) {
-        await widget.auth.createUserWithEmailAndPassword(
+        final response = await widget.client.auth.signUp(
           email: _emailController.text.trim(),
           password: _passwordController.text,
         );
+        if (response.session == null) {
+          if (mounted) {
+            setState(() => _feedback =
+                'Revisa tu correo para confirmar la cuenta y poder iniciar sesión.');
+          }
+          return;
+        }
       } else {
-        await widget.auth.signInWithEmailAndPassword(
+        await widget.client.auth.signInWithPassword(
           email: _emailController.text.trim(),
           password: _passwordController.text,
         );
       }
       if (mounted) Navigator.pop(context);
-    } on FirebaseAuthException catch (error) {
+    } on AuthException catch (error) {
       if (mounted) setState(() => _feedback = _authErrorMessage(error));
     } catch (_) {
       if (mounted) {
         setState(() => _feedback =
-            'No se pudo conectar con Firebase. Comprueba la conexión e inténtalo de nuevo.');
+            'No se pudo conectar con Supabase. Comprueba la configuración e inténtalo de nuevo.');
       }
     } finally {
       if (mounted) setState(() => _submitting = false);
@@ -917,14 +928,17 @@ class _AuthSheetState extends State<AuthSheet> {
       _feedback = null;
     });
     try {
-      final provider = GoogleAuthProvider();
       if (kIsWeb) {
-        await widget.auth.signInWithPopup(provider);
+        await widget.client.auth.signInWithOAuth(
+          OAuthProvider.google,
+          redirectTo: Uri.base.origin,
+        );
       } else {
+        const googleWebClientId =
+            String.fromEnvironment('GOOGLE_WEB_CLIENT_ID');
         final googleSignIn = GoogleSignIn(
           scopes: ['email'],
-          serverClientId:
-              '470468226376-o007efsf7me1b2vrodcqb9kh3mf0tgvm.apps.googleusercontent.com',
+          serverClientId: googleWebClientId.isEmpty ? null : googleWebClientId,
         );
         final account = await googleSignIn.signIn();
         if (account == null) return;
@@ -933,21 +947,48 @@ class _AuthSheetState extends State<AuthSheet> {
         if (idToken == null) {
           throw StateError('Google no devolvió un token de acceso.');
         }
-        await widget.auth.signInWithCredential(
-          GoogleAuthProvider.credential(
-            idToken: idToken,
-            accessToken: authentication.accessToken,
-          ),
+        // ignore: experimental_member_use
+        await widget.client.auth.signInWithIdToken(
+          provider: OAuthProvider.google,
+          idToken: idToken,
+          accessToken: authentication.accessToken,
         );
       }
       if (mounted) Navigator.pop(context);
-    } on FirebaseAuthException catch (error) {
+    } on AuthException catch (error) {
       if (mounted) setState(() => _feedback = _authErrorMessage(error));
     } catch (error) {
       if (mounted) {
-        setState(() => _feedback =
-            'No se pudo iniciar sesión con Google. Comprueba la configuración del proveedor e inténtalo de nuevo.');
+        setState(
+            () => _feedback = 'No se pudo iniciar sesión con Google: $error');
       }
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
+  }
+
+  Future<void> _sendPasswordRecovery() async {
+    final email = _emailController.text.trim();
+    if (!email.contains('@')) {
+      setState(
+          () => _feedback = 'Introduce tu correo para recuperar la cuenta.');
+      return;
+    }
+    setState(() {
+      _submitting = true;
+      _feedback = null;
+    });
+    try {
+      await widget.client.auth.resetPasswordForEmail(
+        email,
+        redirectTo: _authRedirectUrl,
+      );
+      if (mounted) {
+        setState(() => _feedback =
+            'Si existe una cuenta con ese correo, recibirás instrucciones para restablecer la contraseña.');
+      }
+    } on AuthException catch (error) {
+      if (mounted) setState(() => _feedback = _authErrorMessage(error));
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
@@ -1026,6 +1067,14 @@ class _AuthSheetState extends State<AuthSheet> {
                               : 'Iniciar sesión'),
                     ),
                   ),
+                  if (!_createAccount)
+                    Align(
+                      alignment: Alignment.center,
+                      child: TextButton(
+                        onPressed: _submitting ? null : _sendPasswordRecovery,
+                        child: const Text('He olvidado mi contraseña'),
+                      ),
+                    ),
                   Align(
                     alignment: Alignment.center,
                     child: TextButton(
@@ -1048,18 +1097,16 @@ class _AuthSheetState extends State<AuthSheet> {
       );
 }
 
-String _authErrorMessage(FirebaseAuthException error) => switch (error.code) {
-      'email-already-in-use' => 'Ya existe una cuenta con ese correo.',
-      'invalid-email' => 'El correo no tiene un formato válido.',
-      'weak-password' => 'La contraseña es demasiado débil.',
-      'user-not-found' ||
-      'wrong-password' ||
-      'invalid-credential' =>
-        'El correo o la contraseña no son correctos.',
-      'user-disabled' => 'Esta cuenta está desactivada.',
-      'too-many-requests' =>
-        'Demasiados intentos. Espera un momento e inténtalo de nuevo.',
-      'network-request-failed' =>
-        'No hay conexión con Firebase. Comprueba la configuración y tu conexión a Internet.',
-      _ => error.message ?? 'No se pudo iniciar sesión.',
-    };
+String _authErrorMessage(AuthException error) {
+  final message = error.message.toLowerCase();
+  if (message.contains('already registered')) {
+    return 'Ya existe una cuenta con ese correo.';
+  }
+  if (message.contains('invalid login credentials')) {
+    return 'El correo o la contraseña no son correctos.';
+  }
+  if (message.contains('password should be at least')) {
+    return 'La contraseña debe tener al menos 6 caracteres.';
+  }
+  return error.message;
+}

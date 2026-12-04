@@ -89,7 +89,11 @@ class ReminderItem {
         subject: map['subject'] as String,
         message: map['message'] as String,
         completed: map['completed'] as bool? ?? false,
-        createdAt: map['created_at'] as DateTime?,
+        createdAt: switch (map['created_at']) {
+          final DateTime value => value,
+          final String value => DateTime.tryParse(value),
+          _ => null,
+        },
       );
 }
 

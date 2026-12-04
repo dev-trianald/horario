@@ -1,10 +1,10 @@
-import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
-import 'package:firebase_auth_mocks/firebase_auth_mocks.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:taskdam/screens/home_screen.dart';
 import 'package:taskdam/theme/app_theme.dart';
+
+import 'support/memory_supabase.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -22,10 +22,10 @@ void main() {
       tester.view.resetDevicePixelRatio();
     });
 
+    final client = await MemorySupabase().clientFor();
     await tester.pumpWidget(MaterialApp(
       home: HomeScreen(
-        auth: MockFirebaseAuth(),
-        firestore: FakeFirebaseFirestore(),
+        client: client,
         themeController: themeController,
       ),
     ));
@@ -45,10 +45,10 @@ void main() {
     await themeController.load();
     final preferences = await SharedPreferences.getInstance();
 
+    final client = await MemorySupabase().clientFor();
     await tester.pumpWidget(MaterialApp(
       home: HomeScreen(
-        auth: MockFirebaseAuth(),
-        firestore: FakeFirebaseFirestore(),
+        client: client,
         themeController: themeController,
       ),
     ));
@@ -99,17 +99,16 @@ void main() {
 
   testWidgets('settings shows signed-in account controls and signs out',
       (tester) async {
-    final auth = MockFirebaseAuth(
-      signedIn: true,
-      mockUser: MockUser(uid: 'settings-user', email: 'user@example.com'),
+    final client = await MemorySupabase().clientFor(
+      uid: 'settings-user',
+      email: 'user@example.com',
     );
     final themeController = AppThemeController();
     await themeController.load();
 
     await tester.pumpWidget(MaterialApp(
       home: HomeScreen(
-        auth: auth,
-        firestore: FakeFirebaseFirestore(),
+        client: client,
         themeController: themeController,
       ),
     ));

@@ -1,11 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../data/schedule.dart';
 import '../models/schedule_class.dart';
@@ -22,13 +21,11 @@ const _offlineSchedulePreferenceKey = 'taskdam_offline_schedule_v1';
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
     super.key,
-    required this.auth,
-    required this.firestore,
+    required this.client,
     this.themeController,
   });
 
-  final FirebaseAuth auth;
-  final FirebaseFirestore firestore;
+  final SupabaseClient client;
   final AppThemeController? themeController;
 
   @override
@@ -36,10 +33,10 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  late final TaskService _service = TaskService(widget.firestore, widget.auth);
+  late final TaskService _service = TaskService(widget.client);
   final GoogleCalendarService _calendarService = GoogleCalendarService();
-  late User? _user = widget.auth.currentUser;
-  StreamSubscription<User?>? _authSubscription;
+  late User? _user = widget.client.auth.currentUser;
+  StreamSubscription<AuthState>? _authSubscription;
   List<ScheduleClass> _classes = [];
   List<TaskItem> _tasks = [];
   List<ReminderItem> _reminders = [];
@@ -54,6 +51,7 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _loadingClassMembers = false;
   bool _loadingMemberItems = false;
   bool _calendarBusy = false;
+  bool _showingPasswordRecovery = false;
   bool _showTaskHistory = false;
   bool _showReminderHistory = false;
   bool _showClassMembers = false;
@@ -61,8 +59,7 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _showOfflineSchedule = false;
   int _homeTab = 0;
   int _tab = 0;
-  late final AppThemeController _fallbackThemeController =
-      AppThemeController();
+  late final AppThemeController _fallbackThemeController = AppThemeController();
   int _selectedDay = (DateTime.now().weekday - 1).clamp(0, 4).toInt();
   DateTime _calendarMonth = DateTime(DateTime.now().year, DateTime.now().month);
   DateTime _calendarSelectedDate =
@@ -90,11 +87,17 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
-    _authSubscription = widget.auth.authStateChanges().listen((user) {
+    _authSubscription = widget.client.auth.onAuthStateChange.listen((event) {
+      final user = event.session?.user;
+      if (event.event == AuthChangeEvent.passwordRecovery &&
+          !_showingPasswordRecovery) {
+        _showingPasswordRecovery = true;
+        unawaited(_showPasswordUpdate());
+      }
       if (!mounted) return;
       setState(() => _user = user);
       if (user == null) {
-        _calendarService.pauseForFirebaseSignOut();
+        _calendarService.pauseForSupabaseSignOut();
         setState(() {
           _showStandaloneCalendar = false;
           _showClassMembers = false;
@@ -109,7 +112,7 @@ class _HomeScreenState extends State<HomeScreen> {
         setState(() {
           _showOfflineSchedule = false;
           if (_offlineScheduleOwnerId != null &&
-              _offlineScheduleOwnerId != user.uid) {
+              _offlineScheduleOwnerId != user.id) {
             _offlineSchedule = null;
             _offlineScheduleOwnerId = null;
           }
@@ -143,7 +146,7 @@ class _HomeScreenState extends State<HomeScreen> {
         _service.loadTasks(),
         _service.loadReminders(),
       ]);
-      if (!mounted || _user?.uid != user.uid) return;
+      if (!mounted || _user?.id != user.id) return;
       setState(() {
         _classes = results[0] as List<ScheduleClass>;
         _tasks = results[1] as List<TaskItem>;
@@ -161,7 +164,7 @@ class _HomeScreenState extends State<HomeScreen> {
           .where((item) => item.id == _selectedClassId && item.hasSchedule)
           .firstOrNull;
       if (selectedSchedule != null) {
-        await _saveOfflineSchedule(selectedSchedule, user.uid);
+        await _saveOfflineSchedule(selectedSchedule, user.id);
       }
     } catch (error) {
       _showMessage('No se pudieron cargar tus datos: $error');
@@ -215,7 +218,7 @@ class _HomeScreenState extends State<HomeScreen> {
       if (ownerId == null) {
         throw const FormatException('Falta el propietario del horario.');
       }
-      if (_user != null && _user?.uid != ownerId) {
+      if (_user != null && _user?.id != ownerId) {
         await preferences.remove(_offlineSchedulePreferenceKey);
         if (mounted) {
           setState(() {
@@ -253,9 +256,8 @@ class _HomeScreenState extends State<HomeScreen> {
     }
     ScheduleClass? classItem;
     if (_calendarClassFilter != '__all__') {
-      classItem = _classes
-          .where((item) => item.id == _calendarClassFilter)
-          .firstOrNull;
+      classItem =
+          _classes.where((item) => item.id == _calendarClassFilter).firstOrNull;
     } else if (_classes.length == 1) {
       classItem = _classes.single;
     } else {
@@ -499,8 +501,20 @@ class _HomeScreenState extends State<HomeScreen> {
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      builder: (context) => AuthSheet(auth: widget.auth),
+      builder: (context) => AuthSheet(client: widget.client),
     );
+  }
+
+  Future<void> _showPasswordUpdate() async {
+    try {
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (context) => _PasswordUpdateDialog(client: widget.client),
+      );
+    } finally {
+      _showingPasswordRecovery = false;
+    }
   }
 
   Future<void> _openSettings() async {
@@ -508,7 +522,7 @@ class _HomeScreenState extends State<HomeScreen> {
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (context) => SettingsScreen(
-          auth: widget.auth,
+          client: widget.client,
           themeController: themeController,
           isCalendarConnected: () => _calendarService.isConnected,
           isCalendarBusy: () => _calendarBusy,
@@ -555,9 +569,7 @@ class _HomeScreenState extends State<HomeScreen> {
     }
     final classItem = taskClass ??
         _selectedClass ??
-        _classes
-            .where((item) => item.id == task?.scheduleId)
-            .firstOrNull;
+        _classes.where((item) => item.id == task?.scheduleId).firstOrNull;
     if (classItem == null && task == null) {
       _showMessage('Crea al menos una asignatura antes de añadir tareas.');
       return;
@@ -600,7 +612,8 @@ class _HomeScreenState extends State<HomeScreen> {
         final savedTask = _tasks.firstWhere((item) => item.id == savedTaskId);
         await _calendarService.syncTask(savedTask, update: task != null);
       } catch (error) {
-        _showMessage('La tarea se guardó, pero Calendar no se actualizó: $error');
+        _showMessage(
+            'La tarea se guardó, pero Calendar no se actualizó: $error');
       }
     }
   }
@@ -670,7 +683,8 @@ class _HomeScreenState extends State<HomeScreen> {
       _memberReminders = [];
       final today = DateTime.now();
       _memberCalendarMonth = DateTime(today.year, today.month);
-      _memberCalendarSelectedDate = DateTime(today.year, today.month, today.day);
+      _memberCalendarSelectedDate =
+          DateTime(today.year, today.month, today.day);
     });
     try {
       final results = await Future.wait([
@@ -700,7 +714,7 @@ class _HomeScreenState extends State<HomeScreen> {
     if (classItem == null ||
         currentUser == null ||
         memberId == null ||
-        memberId == currentUser.uid) {
+        memberId == currentUser.id) {
       return;
     }
 
@@ -748,7 +762,7 @@ class _HomeScreenState extends State<HomeScreen> {
     if (classItem == null ||
         currentUser == null ||
         memberId == null ||
-        memberId == currentUser.uid) {
+        memberId == currentUser.id) {
       return;
     }
 
@@ -849,8 +863,7 @@ class _HomeScreenState extends State<HomeScreen> {
         leading: _showOfflineSchedule
             ? IconButton(
                 tooltip: 'Volver al inicio',
-                onPressed: () =>
-                    setState(() => _showOfflineSchedule = false),
+                onPressed: () => setState(() => _showOfflineSchedule = false),
                 icon: const Icon(Icons.arrow_back),
               )
             : activeClass == null
@@ -927,8 +940,7 @@ class _HomeScreenState extends State<HomeScreen> {
           if (activeClass != null && !_showStandaloneCalendar)
             IconButton(
               tooltip: 'Abrir calendario',
-              onPressed: () =>
-                  setState(() => _showStandaloneCalendar = true),
+              onPressed: () => setState(() => _showStandaloneCalendar = true),
               icon: const Icon(Icons.calendar_month_outlined),
             ),
           if (activeClass != null && isDesktop && !_showStandaloneCalendar)
@@ -964,24 +976,24 @@ class _HomeScreenState extends State<HomeScreen> {
       body: _showOfflineSchedule
           ? _buildOfflineSchedule()
           : _showStandaloneCalendar
-          ? _buildCalendar()
-          : activeClass == null
-          ? _homeTab == 0
-              ? _buildClassHome()
-              : _buildCalendar()
-          : isDesktop
-              ? _showClassMembers
-                  ? _buildClassMembers()
-                  : _buildDesktopDashboard()
-              : IndexedStack(
-                  index: _tab,
-                  children: [
-                    _buildSchedule(),
-                    _buildTasks(),
-                    _buildReminders(),
-                    _buildClassMembers(),
-                  ],
-                ),
+              ? _buildCalendar()
+              : activeClass == null
+                  ? _homeTab == 0
+                      ? _buildClassHome()
+                      : _buildCalendar()
+                  : isDesktop
+                      ? _showClassMembers
+                          ? _buildClassMembers()
+                          : _buildDesktopDashboard()
+                      : IndexedStack(
+                          index: _tab,
+                          children: [
+                            _buildSchedule(),
+                            _buildTasks(),
+                            _buildReminders(),
+                            _buildClassMembers(),
+                          ],
+                        ),
       floatingActionButton: !_showStandaloneCalendar &&
               activeClass != null &&
               activeClass.hasSchedule &&
@@ -998,9 +1010,9 @@ class _HomeScreenState extends State<HomeScreen> {
               label: const Text('Añadir tarea'),
             )
           : activeClass != null &&
-                      activeClass.hasSchedule &&
-                      !isDesktop &&
-                      _tab == 2 &&
+                  activeClass.hasSchedule &&
+                  !isDesktop &&
+                  _tab == 2 &&
                   _user != null
               ? FloatingActionButton.extended(
                   onPressed: () => _editReminder(),
@@ -1011,62 +1023,61 @@ class _HomeScreenState extends State<HomeScreen> {
       bottomNavigationBar: _showOfflineSchedule
           ? null
           : activeClass == null
-          ? NavigationBar(
-              selectedIndex: _homeTab,
-              onDestinationSelected: (index) =>
-                  setState(() => _homeTab = index),
-              destinations: const [
-                NavigationDestination(
-                    icon: Icon(Icons.class_outlined), label: 'Mis clases'),
-                NavigationDestination(
-                    icon: Icon(Icons.calendar_month_outlined),
-                    label: 'Calendario'),
-              ],
-            )
-          : isDesktop
-              ? null
-              : NavigationBarTheme(
-                  data: NavigationBarThemeData(
-                    labelTextStyle: WidgetStateProperty.resolveWith(
-                      (_) => Theme.of(context)
-                          .textTheme
-                          .labelSmall
-                          ?.copyWith(
-                            fontSize: 9,
-                            height: 1,
-                            letterSpacing: -0.5,
-                          ),
+              ? NavigationBar(
+                  selectedIndex: _homeTab,
+                  onDestinationSelected: (index) =>
+                      setState(() => _homeTab = index),
+                  destinations: const [
+                    NavigationDestination(
+                        icon: Icon(Icons.class_outlined), label: 'Mis clases'),
+                    NavigationDestination(
+                        icon: Icon(Icons.calendar_month_outlined),
+                        label: 'Calendario'),
+                  ],
+                )
+              : isDesktop
+                  ? null
+                  : NavigationBarTheme(
+                      data: NavigationBarThemeData(
+                        labelTextStyle: WidgetStateProperty.resolveWith(
+                          (_) =>
+                              Theme.of(context).textTheme.labelSmall?.copyWith(
+                                    fontSize: 9,
+                                    height: 1,
+                                    letterSpacing: -0.5,
+                                  ),
+                        ),
+                      ),
+                      child: NavigationBar(
+                        selectedIndex: _showStandaloneCalendar ? 4 : _tab,
+                        onDestinationSelected: (index) {
+                          setState(() {
+                            _showStandaloneCalendar = index == 4;
+                            if (index < 4) {
+                              _tab = index;
+                              _showClassMembers = index == 3;
+                            }
+                          });
+                          if (index == 3) unawaited(_loadClassMembers());
+                        },
+                        destinations: const [
+                          NavigationDestination(
+                              icon: Icon(Icons.view_week_outlined),
+                              label: 'Horario'),
+                          NavigationDestination(
+                              icon: Icon(Icons.checklist), label: 'Tareas'),
+                          NavigationDestination(
+                              icon: Icon(Icons.bookmark_border),
+                              label: 'Recordatorios'),
+                          NavigationDestination(
+                              icon: Icon(Icons.groups_outlined),
+                              label: 'Usuarios'),
+                          NavigationDestination(
+                              icon: Icon(Icons.calendar_month_outlined),
+                              label: 'Calendario'),
+                        ],
+                      ),
                     ),
-                  ),
-                  child: NavigationBar(
-                    selectedIndex: _showStandaloneCalendar ? 4 : _tab,
-                    onDestinationSelected: (index) {
-                      setState(() {
-                        _showStandaloneCalendar = index == 4;
-                        if (index < 4) {
-                          _tab = index;
-                          _showClassMembers = index == 3;
-                        }
-                      });
-                      if (index == 3) unawaited(_loadClassMembers());
-                    },
-                    destinations: const [
-                      NavigationDestination(
-                          icon: Icon(Icons.view_week_outlined),
-                          label: 'Horario'),
-                      NavigationDestination(
-                          icon: Icon(Icons.checklist), label: 'Tareas'),
-                      NavigationDestination(
-                          icon: Icon(Icons.bookmark_border),
-                          label: 'Recordatorios'),
-                      NavigationDestination(
-                          icon: Icon(Icons.groups_outlined), label: 'Usuarios'),
-                      NavigationDestination(
-                          icon: Icon(Icons.calendar_month_outlined),
-                          label: 'Calendario'),
-                    ],
-                  ),
-                ),
     );
   }
 
@@ -1105,7 +1116,7 @@ class _HomeScreenState extends State<HomeScreen> {
             child: ListTile(
               leading: const CircleAvatar(child: Icon(Icons.person_outline)),
               title: Text(classMember.name),
-              subtitle: Text(classMember.id == _user?.uid
+              subtitle: Text(classMember.id == _user?.id
                   ? 'Tú'
                   : 'Consultar tareas y recordatorios'),
               trailing: const Icon(Icons.chevron_right),
@@ -1129,83 +1140,80 @@ class _HomeScreenState extends State<HomeScreen> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
       children: [
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton.icon(
-              onPressed: () => setState(() {
-                _selectedMemberId = null;
-                _memberTasks = [];
-                _memberReminders = [];
-              }),
-              icon: const Icon(Icons.arrow_back),
-              label: const Text('Usuarios de la clase'),
-            ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            onPressed: () => setState(() {
+              _selectedMemberId = null;
+              _memberTasks = [];
+              _memberReminders = [];
+            }),
+            icon: const Icon(Icons.arrow_back),
+            label: const Text('Usuarios de la clase'),
           ),
-          Text(member.name, style: Theme.of(context).textTheme.titleLarge),
+        ),
+        Text(member.name, style: Theme.of(context).textTheme.titleLarge),
+        const SizedBox(height: 18),
+        if (_loadingMemberItems)
+          const Center(child: CircularProgressIndicator())
+        else ...[
+          _buildMemberCalendar(member),
           const SizedBox(height: 18),
-          if (_loadingMemberItems)
-            const Center(child: CircularProgressIndicator())
-          else ...[
-            _buildMemberCalendar(member),
-            const SizedBox(height: 18),
-            Text('Recordatorios',
-                style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 8),
-            Text('Pendientes',
-                style: Theme.of(context).textTheme.titleSmall),
-            if (pendingReminders.isEmpty)
-              const Text('No ha compartido recordatorios pendientes.')
-            else
-              for (final reminder in pendingReminders) ...[
-                Card(
-                  child: ListTile(
-                    leading: const Icon(Icons.bookmark_border),
-                    title: Text(reminder.subject),
-                    subtitle: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(reminder.message),
-                        if (member.id != _user?.uid)
-                          _memberItemButton(
-                            key: _memberItemKey('reminder', reminder.id),
-                            onPressed: () =>
-                                _addMemberReminderToSchedule(reminder),
-                          ),
-                      ],
-                    ),
+          Text('Recordatorios', style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 8),
+          Text('Pendientes', style: Theme.of(context).textTheme.titleSmall),
+          if (pendingReminders.isEmpty)
+            const Text('No ha compartido recordatorios pendientes.')
+          else
+            for (final reminder in pendingReminders) ...[
+              Card(
+                child: ListTile(
+                  leading: const Icon(Icons.bookmark_border),
+                  title: Text(reminder.subject),
+                  subtitle: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(reminder.message),
+                      if (member.id != _user?.id)
+                        _memberItemButton(
+                          key: _memberItemKey('reminder', reminder.id),
+                          onPressed: () =>
+                              _addMemberReminderToSchedule(reminder),
+                        ),
+                    ],
                   ),
                 ),
-              ],
-            const SizedBox(height: 12),
-            Text('Completados',
-                style: Theme.of(context).textTheme.titleSmall),
-            if (completedReminders.isEmpty)
-              const Text('No ha compartido recordatorios completados.')
-            else
-              for (final reminder in completedReminders) ...[
-                Card(
-                  child: ListTile(
-                    leading: const Icon(Icons.bookmark_border),
-                    title: Text(reminder.subject),
-                    subtitle: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(reminder.message),
-                        if (member.id != _user?.uid)
-                          _memberItemButton(
-                            key: _memberItemKey('reminder', reminder.id),
-                            onPressed: () =>
-                                _addMemberReminderToSchedule(reminder),
-                          ),
-                      ],
-                    ),
-                    trailing: const Icon(Icons.done_all, size: 18),
+              ),
+            ],
+          const SizedBox(height: 12),
+          Text('Completados', style: Theme.of(context).textTheme.titleSmall),
+          if (completedReminders.isEmpty)
+            const Text('No ha compartido recordatorios completados.')
+          else
+            for (final reminder in completedReminders) ...[
+              Card(
+                child: ListTile(
+                  leading: const Icon(Icons.bookmark_border),
+                  title: Text(reminder.subject),
+                  subtitle: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(reminder.message),
+                      if (member.id != _user?.id)
+                        _memberItemButton(
+                          key: _memberItemKey('reminder', reminder.id),
+                          onPressed: () =>
+                              _addMemberReminderToSchedule(reminder),
+                        ),
+                    ],
                   ),
+                  trailing: const Icon(Icons.done_all, size: 18),
                 ),
-              ],
-          ],
+              ),
+            ],
         ],
-      );
+      ],
+    );
   }
 
   Widget _buildMemberCalendar(ClassMember member) {
@@ -1228,13 +1236,11 @@ class _HomeScreenState extends State<HomeScreen> {
     }
     final selectedTasks =
         tasksByDateProximity(tasksByDate[selectedDateKey] ?? const []);
-    final monthlyTaskCount = tasksByDate.entries
-        .where((entry) {
-          final date = DateTime.parse(entry.key);
-          return date.year == _memberCalendarMonth.year &&
-              date.month == _memberCalendarMonth.month;
-        })
-        .fold<int>(0, (totalTasks, entry) => totalTasks + entry.value.length);
+    final monthlyTaskCount = tasksByDate.entries.where((entry) {
+      final date = DateTime.parse(entry.key);
+      return date.year == _memberCalendarMonth.year &&
+          date.month == _memberCalendarMonth.month;
+    }).fold<int>(0, (totalTasks, entry) => totalTasks + entry.value.length);
     const monthNames = [
       'enero',
       'febrero',
@@ -1295,14 +1301,12 @@ class _HomeScreenState extends State<HomeScreen> {
                             '$monthlyTaskCount ${monthlyTaskCount == 1 ? 'tarea' : 'tareas'} este mes · ${member.name}',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context)
-                                .textTheme
-                                .bodySmall
-                                ?.copyWith(
-                                  color: Theme.of(context)
-                                      .colorScheme
-                                      .onSurfaceVariant,
-                                ),
+                            style:
+                                Theme.of(context).textTheme.bodySmall?.copyWith(
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .onSurfaceVariant,
+                                    ),
                           ),
                         ],
                       ),
@@ -1407,8 +1411,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   child: GridView.builder(
                     key: const ValueKey('member-calendar-grid'),
                     physics: const NeverScrollableScrollPhysics(),
-                    gridDelegate:
-                        SliverGridDelegateWithFixedCrossAxisCount(
+                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                       crossAxisCount: 7,
                       mainAxisExtent: dayCellHeight,
                     ),
@@ -1467,85 +1470,85 @@ class _HomeScreenState extends State<HomeScreen> {
                                     Align(
                                       alignment: Alignment.centerLeft,
                                       child: Container(
-                                            width: 25,
-                                            height: 25,
-                                            alignment: Alignment.center,
-                                            decoration: isToday
-                                                ? BoxDecoration(
-                                                    color: colors.primary,
-                                                    shape: BoxShape.circle,
-                                                  )
-                                                : null,
-                                            child: Text(
-                                              '${date.day}',
-                                              style: Theme.of(context)
-                                                  .textTheme
-                                                  .labelMedium
-                                                  ?.copyWith(
-                                                    color: !isCurrentMonth
-                                                        ? colors.onSurfaceVariant
-                                                        : isToday
-                                                            ? colors.onPrimary
-                                                            : isSelected
-                                                                ? colors
-                                                                    .onPrimaryContainer
-                                                                : null,
-                                                    fontWeight:
-                                                        isSelected || isToday
-                                                            ? FontWeight.w800
-                                                            : FontWeight.w500,
-                                                  ),
-                                            ),
+                                        width: 25,
+                                        height: 25,
+                                        alignment: Alignment.center,
+                                        decoration: isToday
+                                            ? BoxDecoration(
+                                                color: colors.primary,
+                                                shape: BoxShape.circle,
+                                              )
+                                            : null,
+                                        child: Text(
+                                          '${date.day}',
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .labelMedium
+                                              ?.copyWith(
+                                                color: !isCurrentMonth
+                                                    ? colors.onSurfaceVariant
+                                                    : isToday
+                                                        ? colors.onPrimary
+                                                        : isSelected
+                                                            ? colors
+                                                                .onPrimaryContainer
+                                                            : null,
+                                                fontWeight:
+                                                    isSelected || isToday
+                                                        ? FontWeight.w800
+                                                        : FontWeight.w500,
+                                              ),
+                                        ),
                                       ),
                                     ),
                                     const SizedBox(height: 3),
                                     for (final task in visibleTasks)
                                       Container(
-                                            margin:
-                                                const EdgeInsets.only(bottom: 2),
-                                            padding: const EdgeInsets.symmetric(
-                                                horizontal: 4, vertical: 2),
-                                            decoration: BoxDecoration(
-                                              color: _parseColor(task.color)
-                                                  .withValues(alpha: 0.88),
-                                              borderRadius:
-                                                  BorderRadius.circular(5),
-                                            ),
-                                            child: Text(
-                                              task.isExam
-                                                  ? 'Examen · ${task.subject}'
-                                                  : '${task.subject}: ${task.message}',
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: Theme.of(context)
-                                                  .textTheme
-                                                  .labelSmall
-                                                  ?.copyWith(
-                                                    height: 1.1,
-                                                    color: Colors.black87,
-                                                    fontWeight: FontWeight.w600,
-                                                    decoration: task.completed
-                                                        ? TextDecoration.lineThrough
-                                                        : null,
-                                                  ),
-                                            ),
+                                        margin:
+                                            const EdgeInsets.only(bottom: 2),
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 4, vertical: 2),
+                                        decoration: BoxDecoration(
+                                          color: _parseColor(task.color)
+                                              .withValues(alpha: 0.88),
+                                          borderRadius:
+                                              BorderRadius.circular(5),
+                                        ),
+                                        child: Text(
+                                          task.isExam
+                                              ? 'Examen · ${task.subject}'
+                                              : '${task.subject}: ${task.message}',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .labelSmall
+                                              ?.copyWith(
+                                                height: 1.1,
+                                                color: Colors.black87,
+                                                fontWeight: FontWeight.w600,
+                                                decoration: task.completed
+                                                    ? TextDecoration.lineThrough
+                                                    : null,
+                                              ),
+                                        ),
                                       ),
                                     if (screenWidth >= 700 &&
                                         tasks.length > maxVisibleDayTasks)
                                       Padding(
-                                            padding: const EdgeInsets.only(left: 2),
-                                            child: Text(
-                                              '+${tasks.length - maxVisibleDayTasks} más',
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: Theme.of(context)
-                                                  .textTheme
-                                                  .labelSmall
-                                                  ?.copyWith(
-                                                    color: colors.primary,
-                                                    fontWeight: FontWeight.w700,
-                                                  ),
-                                            ),
+                                        padding: const EdgeInsets.only(left: 2),
+                                        child: Text(
+                                          '+${tasks.length - maxVisibleDayTasks} más',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .labelSmall
+                                              ?.copyWith(
+                                                color: colors.primary,
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                        ),
                                       ),
                                   ],
                                 ),
@@ -1634,9 +1637,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             ? Theme.of(context).colorScheme.tertiary
                             : Theme.of(context).colorScheme.primary,
                         child: Icon(
-                          task.isExam
-                              ? Icons.school_outlined
-                              : Icons.checklist,
+                          task.isExam ? Icons.school_outlined : Icons.checklist,
                           size: 21,
                           color: task.isExam
                               ? Theme.of(context).colorScheme.onTertiary
@@ -1657,7 +1658,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                           ),
-                          if (member.id != _user?.uid)
+                          if (member.id != _user?.id)
                             _memberItemButton(
                               key: _memberItemKey('task', task.id),
                               onPressed: () => _addMemberTaskToSchedule(task),
@@ -1805,7 +1806,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         });
                         final user = _user;
                         if (user != null) {
-                          await _saveOfflineSchedule(classItem, user.uid);
+                          await _saveOfflineSchedule(classItem, user.id);
                         }
                       },
                       leading: const _TaskDamLogo(size: 42),
@@ -1924,7 +1925,8 @@ class _HomeScreenState extends State<HomeScreen> {
                   children: [
                     _ScheduleHeading(name: classItem.name),
                     const SizedBox(height: 4),
-                    const Text('Horario guardado en este dispositivo · Solo lectura'),
+                    const Text(
+                        'Horario guardado en este dispositivo · Solo lectura'),
                   ],
                 )
               : _buildScheduleToolbar(classItem),
@@ -1982,9 +1984,8 @@ class _HomeScreenState extends State<HomeScreen> {
                                               BorderRadius.circular(6),
                                         ),
                                         child: Text(
-                                          classItem.times[row < 3
-                                              ? row
-                                              : row - 1],
+                                          classItem
+                                              .times[row < 3 ? row : row - 1],
                                           textAlign: TextAlign.center,
                                           style: Theme.of(context)
                                               .textTheme
@@ -2059,8 +2060,8 @@ class _HomeScreenState extends State<HomeScreen> {
     ScheduleClass classItem,
     String day,
     int period, {
-      bool readOnly = false,
-    }) {
+    bool readOnly = false,
+  }) {
     final subject = classItem.subjectById(classItem.cells['${day}_$period']);
     if (subject == null) {
       return _EmptyScheduleCell(
@@ -2140,8 +2141,8 @@ class _HomeScreenState extends State<HomeScreen> {
     ScheduleClass classItem,
     String day,
     int period, {
-      bool readOnly = false,
-    }) {
+    bool readOnly = false,
+  }) {
     final subject = classItem.subjectById(classItem.cells['${day}_$period']);
     if (readOnly) {
       return _ReadOnlyScheduleRow(
@@ -2515,176 +2516,192 @@ class _HomeScreenState extends State<HomeScreen> {
                           gridDelegate:
                               SliverGridDelegateWithFixedCrossAxisCount(
                             crossAxisCount: 7,
-                            mainAxisExtent:
-                                (constraints.maxHeight - 8) / rows,
+                            mainAxisExtent: (constraints.maxHeight - 8) / rows,
                           ),
                           itemCount: visibleDays,
                           itemBuilder: (context, index) {
-                        final date = gridStart.add(Duration(days: index));
-                        final isCurrentMonth =
-                            date.month == _calendarMonth.month;
-                        final isSelected =
-                            dateKey(date) == dateKey(_calendarSelectedDate);
-                        final isToday = dateKey(date) == dateKey(DateTime.now());
-                        final visibleTaskCount = gridWidth < 700 ? 1 : 2;
-                        final tasks = monthTasks.where((task) {
-                          final weekdayIndex =
-                              calendarWeekdays.indexOf(task.day);
-                          if (weekdayIndex < 0) return false;
-                          final taskDate = mondayOf(task.weekStart)
-                              .add(Duration(days: weekdayIndex));
-                          return dateKey(taskDate) == dateKey(date);
-                        }).toList();
-                        return DragTarget<TaskItem>(
-                          key: ValueKey('calendar-drop-date-${dateKey(date)}'),
-                          onAcceptWithDetails: (details) => unawaited(
-                              _moveCalendarTask(details.data, date)),
-                          builder: (context, candidates, rejected) {
-                            final isDropTarget = candidates.isNotEmpty;
-                            return Card(
-                              key:
-                                  ValueKey('calendar-date-${dateKey(date)}'),
-                              margin: const EdgeInsets.all(2),
-                              clipBehavior: Clip.antiAlias,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(6),
-                                side: BorderSide(
-                                  color: isDropTarget
-                                      ? Theme.of(context).colorScheme.primary
-                                      : isSelected
+                            final date = gridStart.add(Duration(days: index));
+                            final isCurrentMonth =
+                                date.month == _calendarMonth.month;
+                            final isSelected =
+                                dateKey(date) == dateKey(_calendarSelectedDate);
+                            final isToday =
+                                dateKey(date) == dateKey(DateTime.now());
+                            final visibleTaskCount = gridWidth < 700 ? 1 : 2;
+                            final tasks = monthTasks.where((task) {
+                              final weekdayIndex =
+                                  calendarWeekdays.indexOf(task.day);
+                              if (weekdayIndex < 0) return false;
+                              final taskDate = mondayOf(task.weekStart)
+                                  .add(Duration(days: weekdayIndex));
+                              return dateKey(taskDate) == dateKey(date);
+                            }).toList();
+                            return DragTarget<TaskItem>(
+                              key: ValueKey(
+                                  'calendar-drop-date-${dateKey(date)}'),
+                              onAcceptWithDetails: (details) => unawaited(
+                                  _moveCalendarTask(details.data, date)),
+                              builder: (context, candidates, rejected) {
+                                final isDropTarget = candidates.isNotEmpty;
+                                return Card(
+                                  key: ValueKey(
+                                      'calendar-date-${dateKey(date)}'),
+                                  margin: const EdgeInsets.all(2),
+                                  clipBehavior: Clip.antiAlias,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(6),
+                                    side: BorderSide(
+                                      color: isDropTarget
                                           ? Theme.of(context)
                                               .colorScheme
                                               .primary
-                                          : Theme.of(context)
-                                              .colorScheme
-                                              .outlineVariant,
-                                  width: isDropTarget || isSelected ? 2 : 0.6,
-                                ),
-                              ),
-                              color: isDropTarget
-                                  ? Theme.of(context)
-                                      .colorScheme
-                                      .primaryContainer
-                                  : isCurrentMonth
+                                          : isSelected
+                                              ? Theme.of(context)
+                                                  .colorScheme
+                                                  .primary
+                                              : Theme.of(context)
+                                                  .colorScheme
+                                                  .outlineVariant,
+                                      width:
+                                          isDropTarget || isSelected ? 2 : 0.6,
+                                    ),
+                                  ),
+                                  color: isDropTarget
                                       ? Theme.of(context)
                                           .colorScheme
-                                          .surfaceContainerLow
-                                      : Theme.of(context)
-                                          .colorScheme
-                                          .surfaceContainerLowest,
-                              child: InkWell(
-                                onTap: () {
-                                  setState(
-                                      () => _calendarSelectedDate = date);
-                                  unawaited(
-                                      _showCalendarDayTasks(date, tasks));
-                                },
-                                child: Padding(
-                              padding: const EdgeInsets.all(5),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  Align(
-                                    alignment: Alignment.centerLeft,
-                                    child: Container(
-                                      width: 26,
-                                      height: 26,
-                                      alignment: Alignment.center,
-                                      decoration: isToday
-                                          ? BoxDecoration(
-                                              color: Theme.of(context)
-                                                  .colorScheme
-                                                  .primary,
-                                              shape: BoxShape.circle,
-                                            )
-                                          : null,
-                                      child: Text(
-                                        '${date.day}',
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .labelMedium
-                                            ?.copyWith(
-                                              color: !isCurrentMonth
-                                                  ? Theme.of(context)
-                                                      .colorScheme
-                                                      .onSurfaceVariant
-                                                  : isToday
-                                                      ? Theme.of(context)
+                                          .primaryContainer
+                                      : isCurrentMonth
+                                          ? Theme.of(context)
+                                              .colorScheme
+                                              .surfaceContainerLow
+                                          : Theme.of(context)
+                                              .colorScheme
+                                              .surfaceContainerLowest,
+                                  child: InkWell(
+                                    onTap: () {
+                                      setState(
+                                          () => _calendarSelectedDate = date);
+                                      unawaited(
+                                          _showCalendarDayTasks(date, tasks));
+                                    },
+                                    child: Padding(
+                                      padding: const EdgeInsets.all(5),
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.stretch,
+                                        children: [
+                                          Align(
+                                            alignment: Alignment.centerLeft,
+                                            child: Container(
+                                              width: 26,
+                                              height: 26,
+                                              alignment: Alignment.center,
+                                              decoration: isToday
+                                                  ? BoxDecoration(
+                                                      color: Theme.of(context)
                                                           .colorScheme
-                                                          .onPrimary
-                                                      : null,
-                                              fontWeight: isToday || isSelected
-                                                  ? FontWeight.w800
-                                                  : FontWeight.w500,
+                                                          .primary,
+                                                      shape: BoxShape.circle,
+                                                    )
+                                                  : null,
+                                              child: Text(
+                                                '${date.day}',
+                                                style: Theme.of(context)
+                                                    .textTheme
+                                                    .labelMedium
+                                                    ?.copyWith(
+                                                      color: !isCurrentMonth
+                                                          ? Theme.of(context)
+                                                              .colorScheme
+                                                              .onSurfaceVariant
+                                                          : isToday
+                                                              ? Theme.of(
+                                                                      context)
+                                                                  .colorScheme
+                                                                  .onPrimary
+                                                              : null,
+                                                      fontWeight:
+                                                          isToday || isSelected
+                                                              ? FontWeight.w800
+                                                              : FontWeight.w500,
+                                                    ),
+                                              ),
                                             ),
+                                          ),
+                                          const SizedBox(height: 2),
+                                          for (final task
+                                              in tasks.take(visibleTaskCount))
+                                            Padding(
+                                              padding: const EdgeInsets.only(
+                                                  bottom: 3),
+                                              child: _CalendarMonthTask(
+                                                task: task,
+                                                draggable: true,
+                                                isDragging:
+                                                    _draggingCalendarTaskId ==
+                                                        task.id,
+                                                onDragStarted: () => setState(
+                                                    () =>
+                                                        _draggingCalendarTaskId =
+                                                            task.id),
+                                                onDragEnd: (_) => setState(() =>
+                                                    _draggingCalendarTaskId =
+                                                        null),
+                                                onTap: () => _editTask(
+                                                  day: task.day,
+                                                  subject: task.subject,
+                                                  task: task,
+                                                ),
+                                              ),
+                                            ),
+                                          if (tasks.length > visibleTaskCount)
+                                            Align(
+                                              alignment: Alignment.centerLeft,
+                                              child: TextButton(
+                                                key: ValueKey(
+                                                    'calendar-more-${dateKey(date)}'),
+                                                onPressed: () {
+                                                  setState(() =>
+                                                      _calendarSelectedDate =
+                                                          date);
+                                                  _showCalendarDayTasks(
+                                                      date, tasks);
+                                                },
+                                                style: TextButton.styleFrom(
+                                                  minimumSize: Size.zero,
+                                                  padding: const EdgeInsets
+                                                      .symmetric(
+                                                      horizontal: 2,
+                                                      vertical: 1),
+                                                  tapTargetSize:
+                                                      MaterialTapTargetSize
+                                                          .shrinkWrap,
+                                                  visualDensity:
+                                                      VisualDensity.compact,
+                                                ),
+                                                child: Text(
+                                                  '+${tasks.length - visibleTaskCount} más',
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: Theme.of(context)
+                                                      .textTheme
+                                                      .labelSmall
+                                                      ?.copyWith(
+                                                        color: Theme.of(context)
+                                                            .colorScheme
+                                                            .primary,
+                                                      ),
+                                                ),
+                                              ),
+                                            ),
+                                        ],
                                       ),
                                     ),
                                   ),
-                                  const SizedBox(height: 2),
-                                  for (final task in
-                                      tasks.take(visibleTaskCount))
-                                    Padding(
-                                      padding:
-                                          const EdgeInsets.only(bottom: 3),
-                                      child: _CalendarMonthTask(
-                                        task: task,
-                                        draggable: true,
-                                        isDragging:
-                                            _draggingCalendarTaskId == task.id,
-                                        onDragStarted: () => setState(
-                                            () => _draggingCalendarTaskId =
-                                                task.id),
-                                        onDragEnd: (_) => setState(
-                                            () => _draggingCalendarTaskId =
-                                                null),
-                                        onTap: () => _editTask(
-                                          day: task.day,
-                                          subject: task.subject,
-                                          task: task,
-                                        ),
-                                      ),
-                                    ),
-                                  if (tasks.length > visibleTaskCount)
-                                    Align(
-                                      alignment: Alignment.centerLeft,
-                                      child: TextButton(
-                                        key: ValueKey(
-                                            'calendar-more-${dateKey(date)}'),
-                                        onPressed: () {
-                                          setState(() =>
-                                              _calendarSelectedDate = date);
-                                          _showCalendarDayTasks(date, tasks);
-                                        },
-                                        style: TextButton.styleFrom(
-                                          minimumSize: Size.zero,
-                                          padding: const EdgeInsets.symmetric(
-                                              horizontal: 2, vertical: 1),
-                                          tapTargetSize:
-                                              MaterialTapTargetSize.shrinkWrap,
-                                          visualDensity: VisualDensity.compact,
-                                        ),
-                                        child: Text(
-                                          '+${tasks.length - visibleTaskCount} más',
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: Theme.of(context)
-                                              .textTheme
-                                              .labelSmall
-                                              ?.copyWith(
-                                                color: Theme.of(context)
-                                                    .colorScheme
-                                                    .primary,
-                                              ),
-                                        ),
-                                      ),
-                                    ),
-                                ],
-                                ),
-                              ),
-                              ),
+                                );
+                              },
                             );
-                          },
-                        );
                           },
                         );
                       },
@@ -2711,7 +2728,8 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _moveCalendarTask(TaskItem task, DateTime targetDate) async {
     final day = calendarWeekdays[targetDate.weekday - 1];
     final weekStart = mondayOf(targetDate);
-    if (task.day == day && dateKey(mondayOf(task.weekStart)) == dateKey(weekStart)) {
+    if (task.day == day &&
+        dateKey(mondayOf(task.weekStart)) == dateKey(weekStart)) {
       return;
     }
     if (_user == null) {
@@ -2839,12 +2857,11 @@ class _HomeScreenState extends State<HomeScreen> {
           : _SignInPrompt(onSignIn: _showAccount);
     }
     final classItem = _selectedClass;
-    final visible = tasksByDateProximity(_tasks
-        .where((task) =>
-            (classItem == null ||
-                task.scheduleId == null ||
-                task.scheduleId == classItem.id) &&
-            task.completed == _showTaskHistory));
+    final visible = tasksByDateProximity(_tasks.where((task) =>
+        (classItem == null ||
+            task.scheduleId == null ||
+            task.scheduleId == classItem.id) &&
+        task.completed == _showTaskHistory));
     return Column(
       children: [
         _SectionHeader(
@@ -2952,6 +2969,87 @@ class _HomeScreenState extends State<HomeScreen> {
 
 String _colorHex(Color color) =>
     '#${color.toARGB32().toRadixString(16).substring(2)}';
+
+class _PasswordUpdateDialog extends StatefulWidget {
+  const _PasswordUpdateDialog({required this.client});
+
+  final SupabaseClient client;
+
+  @override
+  State<_PasswordUpdateDialog> createState() => _PasswordUpdateDialogState();
+}
+
+class _PasswordUpdateDialogState extends State<_PasswordUpdateDialog> {
+  final _passwordController = TextEditingController();
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _passwordController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final password = _passwordController.text;
+    if (password.length < 6) {
+      setState(
+          () => _error = 'La contraseña debe tener al menos 6 caracteres.');
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      await widget.client.auth.updateUser(UserAttributes(password: password));
+      if (mounted) Navigator.pop(context);
+    } on AuthException catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: const Text('Crear contraseña nueva'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            TextField(
+              controller: _passwordController,
+              obscureText: true,
+              decoration: const InputDecoration(labelText: 'Nueva contraseña'),
+              onSubmitted: (_) => _saving ? null : _save(),
+            ),
+            if (_error != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                _error!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            ],
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: _saving ? null : () => Navigator.pop(context),
+            child: const Text('Ahora no'),
+          ),
+          FilledButton(
+            onPressed: _saving ? null : _save,
+            child: _saving
+                ? const SizedBox.square(
+                    dimension: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Text('Guardar contraseña'),
+          ),
+        ],
+      );
+}
 
 class _TaskDamLogo extends StatelessWidget {
   const _TaskDamLogo({required this.size});
@@ -3256,9 +3354,7 @@ class _WeeklyBreakRow extends StatelessWidget {
               child: Container(
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: Theme.of(context)
-                      .colorScheme
-                      .surfaceContainerHighest,
+                  color: Theme.of(context).colorScheme.surfaceContainerHighest,
                   borderRadius: BorderRadius.circular(6),
                 ),
                 child: Text(
@@ -3518,8 +3614,7 @@ class _CalendarMonthTask extends StatelessWidget {
               : Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    if (task.completed)
-                      const Icon(Icons.check_circle_outline),
+                    if (task.completed) const Icon(Icons.check_circle_outline),
                     IconButton(
                       key: ValueKey('calendar-day-task-delete-${task.id}'),
                       tooltip: 'Eliminar tarea',
