@@ -25,8 +25,9 @@ DateTime googleCalendarDateForTask(TaskItem task) {
 }
 
 class GoogleCalendarService {
-  GoogleCalendarService({http.Client? client})
-      : _client = client ?? http.Client();
+  GoogleCalendarService({http.Client? client, GoogleSignIn? googleSignIn})
+      : _client = client ?? http.Client(),
+        _googleSignIn = googleSignIn;
 
   static const _calendarScope =
       'https://www.googleapis.com/auth/calendar.events';
@@ -115,9 +116,16 @@ class GoogleCalendarService {
             body: jsonEncode({'id': eventId, ...event}),
           );
 
-    if (update && response.statusCode == 404) {
+    if (update && (response.statusCode == 404 || response.statusCode == 410)) {
       await syncTask(task, update: false);
       return;
+    }
+    if (response.statusCode == 401 && _account != null) {
+      final refreshed = await _refreshToken();
+      if (refreshed) {
+        await syncTask(task, update: update);
+        return;
+      }
     }
     if (!update && response.statusCode == 409) {
       final existing = await _client.get(endpoint, headers: _headers(token));
@@ -127,12 +135,17 @@ class GoogleCalendarService {
             existingEvent['extendedProperties']?['private'];
         if (privateProperties is Map<String, dynamic> &&
             privateProperties['taskdamTaskId'] == task.id) {
-          await _client.patch(
+          final patchResponse = await _client.patch(
             endpoint,
             headers: _headers(token),
             body: jsonEncode(event),
           );
-          return;
+          if (patchResponse.statusCode >= 200 &&
+              patchResponse.statusCode < 300) {
+            return;
+          }
+          throw StateError(_apiError(
+              patchResponse, 'No se pudo sincronizar con Google Calendar.'));
         }
       }
     } else if (response.statusCode >= 200 && response.statusCode < 300) {
@@ -143,6 +156,13 @@ class GoogleCalendarService {
   }
 
   Future<void> deleteTask(String taskId) async {
+    await _deleteTask(taskId, retryAfterRefresh: true);
+  }
+
+  Future<void> _deleteTask(
+    String taskId, {
+    required bool retryAfterRefresh,
+  }) async {
     final response = await _client.delete(
       Uri.https(
         'www.googleapis.com',
@@ -150,6 +170,13 @@ class GoogleCalendarService {
       ),
       headers: _headers(_requireToken()),
     );
+    if (retryAfterRefresh &&
+        response.statusCode == 401 &&
+        _account != null &&
+        await _refreshToken()) {
+      await _deleteTask(taskId, retryAfterRefresh: false);
+      return;
+    }
     if (response.statusCode == 404 ||
         response.statusCode == 410 ||
         (response.statusCode >= 200 && response.statusCode < 300)) {
@@ -157,6 +184,11 @@ class GoogleCalendarService {
     }
     throw StateError(
         _apiError(response, 'No se pudo borrar el evento de Google Calendar.'));
+  }
+
+  Future<void> moveTask(TaskItem task) async {
+    await deleteTask(task.id);
+    await syncTask(task, update: false);
   }
 
   String _requireToken() {
@@ -170,12 +202,27 @@ class GoogleCalendarService {
         'Content-Type': 'application/json',
       };
 
+  Future<bool> _refreshToken() async {
+    final account = _account;
+    if (account == null) return false;
+    try {
+      await account.clearAuthCache();
+      final auth = await account.authentication;
+      if (auth.accessToken == null) return false;
+      _accessToken = auth.accessToken;
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Map<String, dynamic> _eventData(TaskItem task) {
     final start = googleCalendarDateForTask(task);
     final end = start.add(const Duration(days: 1));
     final startDate = _dateString(start);
     final endDate = _dateString(end);
     return {
+      'status': 'confirmed',
       'summary':
           '${task.isExam ? 'Examen' : 'Tarea'} · ${task.subject}: ${task.message}',
       'description':

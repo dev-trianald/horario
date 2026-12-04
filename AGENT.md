@@ -258,6 +258,23 @@ firebase deploy --only hosting --project horario-eba89
   - `flutter build apk --release`: correcto.
   - Firebase Hosting se actualizó correctamente.
 
+#### 2026-12-04 - Reprogramación de tareas en Google Calendar
+
+- Cambios:
+  - Al mover una tarea en el calendario, se elimina su evento anterior de Google Calendar y se crea otro con la fecha de destino.
+  - Si el token expira al borrar el evento, se renueva y se reintenta una vez.
+- Archivos principales:
+  - `lib/screens/home_screen.dart`
+  - `lib/services/google_calendar_service.dart`
+  - `test/google_calendar_service_test.dart`
+  - `AGENT.md`
+- Validación:
+  - `flutter test test/google_calendar_service_test.dart`: correcto.
+  - `flutter test test/home_screen_test.dart --plain-name 'calendar is a separate month view and saves weekend tasks'`: correcto.
+  - `flutter analyze`: correcto.
+  - `flutter build web --release --base-href /horario/`: correcto.
+  - `flutter build apk --release`: correcto.
+
 ## Requisitos y consideraciones de seguridad
 
 - Cada operación personal debe estar limitada a `users/{uid}`.

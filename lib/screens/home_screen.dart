@@ -2774,7 +2774,6 @@ class _HomeScreenState extends State<HomeScreen> {
       setState(() => _draggingCalendarTaskId = null);
       await _loadData();
       if (!mounted) return;
-      _showMessage('Tarea movida al $day.');
       if (_calendarService.isConnected) {
         final movedTask = TaskItem(
           id: task.id,
@@ -2788,11 +2787,16 @@ class _HomeScreenState extends State<HomeScreen> {
           scheduleId: task.scheduleId,
         );
         try {
-          await _calendarService.syncTask(movedTask, update: true);
+          await _calendarService.moveTask(movedTask);
+          if (!mounted) return;
+          _showMessage('Tarea movida al $day.');
         } catch (error) {
+          if (!mounted) return;
           _showMessage(
               'La tarea se movió, pero Google Calendar no se actualizó: $error');
         }
+      } else {
+        _showMessage('Tarea movida al $day.');
       }
     } catch (error) {
       _showMessage('No se pudo mover la tarea: $error');
