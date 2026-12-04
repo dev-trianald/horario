@@ -2509,14 +2509,20 @@ class _HomeScreenState extends State<HomeScreen> {
                     child: LayoutBuilder(
                       builder: (context, constraints) {
                         final rows = visibleDays ~/ 7;
+                        final rawCellHeight =
+                            (constraints.maxHeight - 8) / rows;
+                        final cellHeight =
+                            rawCellHeight < 96 ? 96.0 : rawCellHeight;
                         return GridView.builder(
                           key: const ValueKey('calendar-month-grid'),
                           padding: const EdgeInsets.fromLTRB(2, 0, 2, 8),
-                          physics: const NeverScrollableScrollPhysics(),
+                          physics: rawCellHeight < 96
+                              ? const ClampingScrollPhysics()
+                              : const NeverScrollableScrollPhysics(),
                           gridDelegate:
                               SliverGridDelegateWithFixedCrossAxisCount(
                             crossAxisCount: 7,
-                            mainAxisExtent: (constraints.maxHeight - 8) / rows,
+                            mainAxisExtent: cellHeight,
                           ),
                           itemCount: visibleDays,
                           itemBuilder: (context, index) {
@@ -2527,7 +2533,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                 dateKey(date) == dateKey(_calendarSelectedDate);
                             final isToday =
                                 dateKey(date) == dateKey(DateTime.now());
-                            final visibleTaskCount = gridWidth < 700 ? 1 : 2;
+                            final maxByWidth = gridWidth < 700 ? 1 : 2;
                             final tasks = monthTasks.where((task) {
                               final weekdayIndex =
                                   calendarWeekdays.indexOf(task.day);
@@ -2536,6 +2542,18 @@ class _HomeScreenState extends State<HomeScreen> {
                                   .add(Duration(days: weekdayIndex));
                               return dateKey(taskDate) == dateKey(date);
                             }).toList();
+                            final availableWithoutMore =
+                                (cellHeight - 44).clamp(0.0, double.infinity);
+                            final availableWithMore =
+                                (cellHeight - 64).clamp(0.0, double.infinity);
+                            final fitWithoutMore =
+                                (availableWithoutMore / 26).floor();
+                            final fitWithMore =
+                                (availableWithMore / 26).floor().clamp(1, 2);
+                            final visibleTaskCount =
+                                tasks.length <= fitWithoutMore
+                                    ? maxByWidth
+                                    : fitWithMore.clamp(1, maxByWidth);
                             return DragTarget<TaskItem>(
                               key: ValueKey(
                                   'calendar-drop-date-${dateKey(date)}'),
