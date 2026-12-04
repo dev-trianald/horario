@@ -81,14 +81,13 @@ void main() {
     expect(googleCalendarDateForTask(sunday), DateTime.utc(2026, 10, 18));
   });
 
-  test('moving a task deletes its old event and creates it on the new date',
-      () async {
+  test('moving a task updates its existing event to the new date', () async {
     final requests = <http.Request>[];
     final service = GoogleCalendarService(
       googleSignIn: _FakeGoogleSignIn(),
       client: MockClient((request) async {
         requests.add(request);
-        return http.Response('', request.method == 'DELETE' ? 204 : 200);
+        return http.Response('', 200);
       }),
     );
     await service.connect('student@example.com');
@@ -106,12 +105,12 @@ void main() {
       ),
     );
 
-    expect(requests.map((request) => request.method), ['DELETE', 'POST']);
-    expect(requests.first.url.path, endsWith('/events/7461736b2d31'));
-    expect(requests.last.url.path, endsWith('/events'));
-    final createdEvent = jsonDecode(requests.last.body) as Map<String, dynamic>;
-    expect(createdEvent['start']['date'], '2026-10-06');
-    expect(createdEvent['end']['date'], '2026-10-07');
+    expect(requests.map((request) => request.method), ['PATCH']);
+    expect(requests.single.url.path, endsWith('/events/7461736b2d31'));
+    final updatedEvent =
+        jsonDecode(requests.single.body) as Map<String, dynamic>;
+    expect(updatedEvent['start']['date'], '2026-10-06');
+    expect(updatedEvent['end']['date'], '2026-10-07');
   });
 }
 

@@ -860,7 +860,7 @@ void main() {
         find.byKey(ValueKey('calendar-drag-$draggedTaskId')), findsOneWidget);
     expect(
         find.text(
-            'Tarea movida al ${calendarWeekdays[targetDate.weekday - 1]}.'),
+            'Tarea movida al ${calendarWeekdays[targetDate.weekday - 1]}. Conecta Google Calendar desde Ajustes para sincronizarla.'),
         findsOneWidget);
 
     var saturdayDate = DateTime(now.year, now.month, 1);

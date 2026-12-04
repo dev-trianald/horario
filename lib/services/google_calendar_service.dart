@@ -187,8 +187,7 @@ class GoogleCalendarService {
   }
 
   Future<void> moveTask(TaskItem task) async {
-    await deleteTask(task.id);
-    await syncTask(task, update: false);
+    await syncTask(task, update: true);
   }
 
   String _requireToken() {

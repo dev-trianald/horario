@@ -2891,7 +2891,9 @@ class _HomeScreenState extends State<HomeScreen> {
               'La tarea se movió, pero Google Calendar no se actualizó: $error');
         }
       } else {
-        _showMessage('Tarea movida al $day.');
+        _showMessage(
+          'Tarea movida al $day. Conecta Google Calendar desde Ajustes para sincronizarla.',
+        );
       }
     } catch (error) {
       _showMessage('No se pudo mover la tarea: $error');
