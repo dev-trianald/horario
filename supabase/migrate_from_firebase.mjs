@@ -34,6 +34,15 @@ const supabase = createClient(supabaseUrl, supabaseSecretKey, {
   },
 });
 
+const defaultTimes = [
+  '8:15 - 9:15',
+  '9:15 - 10:15',
+  '10:15 - 11:15',
+  '11:45 - 12:45',
+  '12:45 - 13:45',
+  '13:45 - 14:45',
+];
+
 const firebaseUsers = await listFirebaseUsers();
 const knownSupabaseUsers = await listSupabaseUsers();
 const supabaseUserIds = await migrateUsers(firebaseUsers, knownSupabaseUsers);
@@ -378,12 +387,3 @@ async function upsertRows(table, rows, onConflict) {
     if (error) throw error;
   }
 }
-
-const defaultTimes = [
-  '8:15 - 9:15',
-  '9:15 - 10:15',
-  '10:15 - 11:15',
-  '11:45 - 12:45',
-  '12:45 - 13:45',
-  '13:45 - 14:45',
-];
