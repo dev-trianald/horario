@@ -90,6 +90,8 @@ flutter build apk --release \
 
 El APK se genera en `build/app/outputs/flutter-apk/app-release.apk`. En Linux se puede compilar y usar la app mediante Supabase; iOS requiere macOS y Xcode.
 
+En Android, cada actualización que se publique en la rama `migracion` se adjunta a un lanzamiento de GitHub. La app comprueba ese lanzamiento al abrirse y ofrece descargar e instalar la nueva APK. Android siempre muestra su confirmación de instalación y puede pedir permiso para instalar apps desde TaskDAM. Para que las actualizaciones se puedan instalar encima de la versión existente, todas las APK deben firmarse con el mismo keystore: configura `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEYSTORE_ALIAS` y `ANDROID_KEY_PASSWORD` como secretos de GitHub Actions. Si ya hay una APK instalada con otra firma, habrá que desinstalarla e instalar una vez la versión firmada con el keystore estable.
+
 ## Google Calendar
 
 Google Calendar es independiente del backend. La app solo solicita el permiso `calendar.events` cuando la persona conecta Calendar desde Ajustes, verifica que el correo coincida con la cuenta de Supabase y conserva el token en memoria. Tras recargar puede ser necesario volver a conectar. Los recordatorios sin fecha no se exportan.

@@ -5,6 +5,10 @@ on:
     branches: [Restaurar2, calendario, migracion]
   workflow_dispatch:
 
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: false
+
 permissions:
   contents: read
 
@@ -22,6 +26,8 @@ jobs:
           channel: stable
           cache: true
       - run: flutter pub get
+      - name: Set Android build number
+        run: echo "TASKDAM_BUILD_NUMBER=$((100000 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
       - name: Configure stable Android signing
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -39,6 +45,7 @@ jobs:
             exit 1
           fi
           flutter build apk --release \
+            --build-number "$TASKDAM_BUILD_NUMBER" \
             --dart-define="SUPABASE_URL=$SUPABASE_URL" \
             --dart-define="SUPABASE_PUBLISHABLE_KEY=$SUPABASE_PUBLISHABLE_KEY" \
             --dart-define="GOOGLE_WEB_CLIENT_ID=$GOOGLE_WEB_CLIENT_ID"
@@ -55,3 +62,38 @@ jobs:
           path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
           retention-days: 90
+
+  publish-update:
+    if: github.ref == 'refs/heads/migracion'
+    needs: build-apk
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: taskdam-android-apk
+          path: build/app/outputs/flutter-apk
+      - name: Publish Android update
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEYSTORE_ALIAS: ${{ secrets.ANDROID_KEYSTORE_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ] || \
+             [ -z "$ANDROID_KEYSTORE_PASSWORD" ] || \
+             [ -z "$ANDROID_KEYSTORE_ALIAS" ] || \
+             [ -z "$ANDROID_KEY_PASSWORD" ]; then
+            echo "::error::Configura todos los secretos del keystore Android para publicar actualizaciones instalables."
+            exit 1
+          fi
+          TASKDAM_BUILD_NUMBER=$((100000 + GITHUB_RUN_NUMBER))
+          tag="taskdam-build-$TASKDAM_BUILD_NUMBER"
+          gh release create "$tag" \
+            build/app/outputs/flutter-apk/app-release.apk \
+            --title "TaskDAM Android $TASKDAM_BUILD_NUMBER" \
+            --notes "Actualización Android de TaskDAM. La app puede descargarla desde el aviso de actualización." \
+            --latest

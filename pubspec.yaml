@@ -11,7 +11,10 @@ dependencies:
     sdk: flutter
   intl: ^0.20.3
   google_sign_in: ^6.3.0
+  crypto: ^3.0.7
   http: ^1.6.0
+  path: ^1.9.1
+  path_provider: ^2.1.5
   shared_preferences: ^2.5.5
   supabase_flutter: 2.8.4
 

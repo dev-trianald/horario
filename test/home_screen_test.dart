@@ -1,10 +1,15 @@
+import 'dart:convert';
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:taskdam/data/schedule.dart';
 import 'package:taskdam/models/schedule_class.dart';
 import 'package:taskdam/models/task.dart';
+import 'package:taskdam/services/app_update_service.dart';
 import 'package:taskdam/services/task_service.dart';
 import 'package:taskdam/screens/home_screen.dart';
 
@@ -29,6 +34,38 @@ void main() {
 
     expect(find.text('Continuar con Google'), findsOneWidget);
     expect(find.text('o con correo electrónico'), findsOneWidget);
+  });
+
+  testWidgets('shows an update button when a newer Android APK is available',
+      (tester) async {
+    final service = AppUpdateService(
+      installedBuildNumber: () async => 100001,
+      client: MockClient((_) async => http.Response(
+            jsonEncode({
+              'tag_name': 'taskdam-build-100002',
+              'name': 'TaskDAM Android 100002',
+              'assets': [
+                {
+                  'name': 'app-release.apk',
+                  'browser_download_url':
+                      'https://github.com/dev-trianald/horario/releases/download/taskdam-build-100002/app-release.apk',
+                },
+              ],
+            }),
+            200,
+          )),
+    );
+    addTearDown(service.dispose);
+    final client = await MemorySupabase().clientFor();
+
+    await tester.pumpWidget(MaterialApp(
+      home: HomeScreen(client: client, appUpdateService: service),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Actualización disponible'), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, 'Actualizar'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
   testWidgets('shows the saved timetable read-only after signing out',

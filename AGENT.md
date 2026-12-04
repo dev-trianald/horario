@@ -28,6 +28,7 @@ La aplicación se publica como Flutter Web y Android desde el mismo código de `
 - `supabase/schema.sql` es el esquema objetivo y `supabase/migrate_from_firebase.mjs` importa usuarios y datos desde Firebase en modo simulación por defecto.
 - La sincronización con Google Calendar conserva el token solo en memoria y requiere volver a conectar tras reiniciar la sesión o recargar.
 - Existe `.github/workflows/build-android-apk.yml` para generar APK en las ramas `Restaurar2`, `calendario` y `migracion`.
+- Las publicaciones de APK de la rama `migracion` se ofrecen desde la app para descargar e instalar actualizaciones; requieren una firma Android estable.
 - Los workflows requieren las variables de repositorio `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` y `GOOGLE_WEB_CLIENT_ID`.
 
 ## Mapa del repositorio
@@ -38,6 +39,8 @@ La aplicación se publica como Flutter Web y Android desde el mismo código de `
 - `lib/theme/app_theme.dart`: paletas disponibles, persistencia de la selección y configuración global de `ThemeData`.
 - `lib/screens/edit_sheets.dart`: hojas modales para clases, códigos de acceso, asignaturas, horarios, tareas, recordatorios y autenticación.
 - `lib/services/task_service.dart`: acceso a Supabase, clases compartidas, horarios, tareas y recordatorios.
+- `lib/services/app_update_service.dart`: consulta la última APK publicada, descarga, verifica y solicita su instalación en Android.
+- `lib/services/app_update_downloader_io.dart`: guarda la descarga en caché y verifica su SHA-256 sin cargar el APK completo en memoria.
 - `lib/services/google_calendar_service.dart`: autorización y sincronización de tareas como eventos de Google Calendar.
 - `lib/models/task.dart`: modelos de tareas, recordatorios y ordenación por proximidad de fecha.
 - `lib/models/schedule_class.dart`: modelo de clases, asignaturas, horarios y celdas.
@@ -47,7 +50,8 @@ La aplicación se publica como Flutter Web y Android desde el mismo código de `
 - `supabase/migrate_from_firebase.mjs`: importador local en modo simulación por defecto; `--apply` habilita escrituras.
 - `supabase/package.json`: dependencias Node del importador.
 - `README.md`: instalación, configuración, despliegue, OAuth y publicación.
-- `.github/workflows/build-android-apk.yml`: construcción y publicación de APK como artefacto.
+- `.github/workflows/build-android-apk.yml`: construcción de APK y publicación de actualizaciones en GitHub Releases.
+- `android/app/src/main/kotlin/com/example/taskdam/MainActivity.kt`: número de compilación y apertura del instalador Android para APK descargadas por la app.
 
 ## Convenciones de código
 
@@ -274,6 +278,31 @@ firebase deploy --only hosting --project horario-eba89
   - `flutter analyze`: correcto.
   - `flutter build web --release --base-href /horario/`: correcto.
   - `flutter build apk --release`: correcto.
+
+#### 2026-12-04 - Actualizaciones desde la app Android
+
+- Cambios:
+  - Al abrir la app Android, se comprueba si hay una APK más nueva publicada en GitHub y se ofrece actualizar desde un botón.
+  - La app descarga el APK en caché, verifica el SHA-256 cuando GitHub lo proporciona y abre el instalador de Android.
+  - El workflow asigna un número de compilación creciente y publica una release en cada push a `migracion`.
+  - La publicación requiere los cuatro secretos del keystore Android para conservar la firma entre versiones.
+- Archivos principales:
+  - `lib/services/app_update_service.dart`
+  - `lib/services/app_update_downloader.dart`
+  - `lib/services/app_update_downloader_io.dart`
+  - `lib/screens/home_screen.dart`
+  - `android/app/src/main/kotlin/com/example/taskdam/MainActivity.kt`
+  - `.github/workflows/build-android-apk.yml`
+  - `test/app_update_service_test.dart`
+  - `test/app_update_downloader_test.dart`
+  - `test/home_screen_test.dart`
+  - `README.md`
+  - `AGENT.md`
+- Validación:
+  - `flutter test test/app_update_service_test.dart test/app_update_downloader_test.dart test/home_screen_test.dart`: correcto.
+  - `flutter analyze`: correcto.
+  - `flutter build apk --release`: correcto.
+  - `flutter build web --release --base-href /horario/`: correcto.
 
 ## Requisitos y consideraciones de seguridad
 

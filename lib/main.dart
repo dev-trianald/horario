@@ -1,9 +1,11 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'screens/home_screen.dart';
+import 'services/app_update_service.dart';
 import 'theme/app_theme.dart';
 
 Future<void> main() async {
@@ -50,6 +52,7 @@ class TaskDamApp extends StatefulWidget {
 
 class _TaskDamAppState extends State<TaskDamApp> {
   final AppThemeController _themeController = AppThemeController();
+  final AppUpdateService _appUpdateService = AppUpdateService();
 
   @override
   void initState() {
@@ -60,6 +63,7 @@ class _TaskDamAppState extends State<TaskDamApp> {
   @override
   void dispose() {
     _themeController.dispose();
+    _appUpdateService.dispose();
     super.dispose();
   }
 
@@ -75,6 +79,10 @@ class _TaskDamAppState extends State<TaskDamApp> {
             ? HomeScreen(
                 client: Supabase.instance.client,
                 themeController: _themeController,
+                appUpdateService:
+                    !kIsWeb && defaultTargetPlatform == TargetPlatform.android
+                        ? _appUpdateService
+                        : null,
               )
             : ConfigurationPage(error: widget.configurationError),
       ),

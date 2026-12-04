@@ -9,6 +9,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../data/schedule.dart';
 import '../models/schedule_class.dart';
 import '../models/task.dart';
+import '../services/app_update_service.dart';
 import '../services/google_calendar_service.dart';
 import '../services/task_service.dart';
 import '../theme/app_theme.dart';
@@ -23,10 +24,12 @@ class HomeScreen extends StatefulWidget {
     super.key,
     required this.client,
     this.themeController,
+    this.appUpdateService,
   });
 
   final SupabaseClient client;
   final AppThemeController? themeController;
+  final AppUpdateService? appUpdateService;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -126,6 +129,11 @@ class _HomeScreenState extends State<HomeScreen> {
       unawaited(_loadData());
     } else {
       unawaited(_loadOfflineSchedule());
+    }
+    if (widget.appUpdateService != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        unawaited(_checkForAppUpdate());
+      });
     }
   }
 
@@ -515,6 +523,93 @@ class _HomeScreenState extends State<HomeScreen> {
     } finally {
       _showingPasswordRecovery = false;
     }
+  }
+
+  Future<void> _checkForAppUpdate() async {
+    try {
+      final update = await widget.appUpdateService?.checkForUpdate();
+      if (!mounted || update == null) return;
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          icon: const Icon(Icons.system_update_alt),
+          title: const Text('Actualización disponible'),
+          content: Text(
+            '${update.name}\n\nPuedes descargarla ahora. Android te pedirá confirmar la instalación.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Más tarde'),
+            ),
+            FilledButton.icon(
+              onPressed: () {
+                Navigator.pop(dialogContext);
+                unawaited(_downloadAndInstallUpdate(update));
+              },
+              icon: const Icon(Icons.download),
+              label: const Text('Actualizar'),
+            ),
+          ],
+        ),
+      );
+    } catch (error) {
+      _showMessage('No se pudo comprobar si hay actualizaciones: $error');
+    }
+  }
+
+  Future<void> _downloadAndInstallUpdate(AppUpdate update) async {
+    final progress = ValueNotifier<double?>(null);
+    final status = ValueNotifier<String>('Preparando la descarga…');
+    final progressDialog = showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => PopScope(
+        canPop: false,
+        child: ValueListenableBuilder<String>(
+          valueListenable: status,
+          builder: (context, message, _) => ValueListenableBuilder<double?>(
+            valueListenable: progress,
+            builder: (context, value, _) => AlertDialog(
+              title: const Text('Actualizando TaskDAM'),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(message),
+                  const SizedBox(height: 16),
+                  LinearProgressIndicator(value: value),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    unawaited(progressDialog);
+
+    String? failure;
+    try {
+      final service = widget.appUpdateService!;
+      status.value = 'Descargando actualización…';
+      final apkPath = await service.downloadUpdate(
+        update,
+        onProgress: (value) => progress.value = value,
+      );
+      status.value = 'Abriendo el instalador de Android…';
+      progress.value = null;
+      await service.installApk(apkPath);
+    } catch (error) {
+      failure = 'No se pudo instalar la actualización: $error';
+    } finally {
+      if (mounted) {
+        await Navigator.of(context, rootNavigator: true).maybePop();
+      }
+      await progressDialog;
+      progress.dispose();
+      status.dispose();
+    }
+    if (failure != null) _showMessage(failure);
   }
 
   Future<void> _openSettings() async {
