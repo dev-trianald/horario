@@ -2509,16 +2509,12 @@ class _HomeScreenState extends State<HomeScreen> {
                     child: LayoutBuilder(
                       builder: (context, constraints) {
                         final rows = visibleDays ~/ 7;
-                        final rawCellHeight =
-                            (constraints.maxHeight - 8) / rows;
-                        final cellHeight =
-                            rawCellHeight < 96 ? 96.0 : rawCellHeight;
+                        final cellHeight = (constraints.maxHeight - 8) / rows;
+                        final compactCell = cellHeight < 96;
                         return GridView.builder(
                           key: const ValueKey('calendar-month-grid'),
                           padding: const EdgeInsets.fromLTRB(2, 0, 2, 8),
-                          physics: rawCellHeight < 96
-                              ? const ClampingScrollPhysics()
-                              : const NeverScrollableScrollPhysics(),
+                          physics: const NeverScrollableScrollPhysics(),
                           gridDelegate:
                               SliverGridDelegateWithFixedCrossAxisCount(
                             crossAxisCount: 7,
@@ -2542,18 +2538,23 @@ class _HomeScreenState extends State<HomeScreen> {
                                   .add(Duration(days: weekdayIndex));
                               return dateKey(taskDate) == dateKey(date);
                             }).toList();
+                            final headerHeight = compactCell ? 35.0 : 44.0;
+                            final taskExtent = compactCell ? 24.0 : 26.0;
+                            final moreExtent = compactCell ? 17.0 : 20.0;
                             final availableWithoutMore =
-                                (cellHeight - 44).clamp(0.0, double.infinity);
+                                (cellHeight - headerHeight)
+                                    .clamp(0.0, double.infinity);
                             final availableWithMore =
-                                (cellHeight - 64).clamp(0.0, double.infinity);
+                                (cellHeight - headerHeight - moreExtent)
+                                    .clamp(0.0, double.infinity);
                             final fitWithoutMore =
-                                (availableWithoutMore / 26).floor();
+                                (availableWithoutMore / taskExtent).floor();
                             final fitWithMore =
-                                (availableWithMore / 26).floor().clamp(1, 2);
+                                (availableWithMore / taskExtent).floor();
                             final visibleTaskCount =
                                 tasks.length <= fitWithoutMore
                                     ? maxByWidth
-                                    : fitWithMore.clamp(1, maxByWidth);
+                                    : fitWithMore.clamp(0, maxByWidth);
                             return DragTarget<TaskItem>(
                               key: ValueKey(
                                   'calendar-drop-date-${dateKey(date)}'),
@@ -2603,7 +2604,10 @@ class _HomeScreenState extends State<HomeScreen> {
                                           _showCalendarDayTasks(date, tasks));
                                     },
                                     child: Padding(
-                                      padding: const EdgeInsets.all(5),
+                                      padding: EdgeInsets.symmetric(
+                                        horizontal: 5,
+                                        vertical: compactCell ? 3 : 5,
+                                      ),
                                       child: Column(
                                         crossAxisAlignment:
                                             CrossAxisAlignment.stretch,
@@ -2611,8 +2615,8 @@ class _HomeScreenState extends State<HomeScreen> {
                                           Align(
                                             alignment: Alignment.centerLeft,
                                             child: Container(
-                                              width: 26,
-                                              height: 26,
+                                              width: compactCell ? 22 : 26,
+                                              height: compactCell ? 22 : 26,
                                               alignment: Alignment.center,
                                               decoration: isToday
                                                   ? BoxDecoration(
@@ -2646,12 +2650,12 @@ class _HomeScreenState extends State<HomeScreen> {
                                               ),
                                             ),
                                           ),
-                                          const SizedBox(height: 2),
+                                          SizedBox(height: compactCell ? 1 : 2),
                                           for (final task
                                               in tasks.take(visibleTaskCount))
                                             Padding(
-                                              padding: const EdgeInsets.only(
-                                                  bottom: 3),
+                                              padding: EdgeInsets.only(
+                                                  bottom: compactCell ? 2 : 3),
                                               child: _CalendarMonthTask(
                                                 task: task,
                                                 draggable: true,
