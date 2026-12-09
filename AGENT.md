@@ -20,7 +20,7 @@ La aplicación se publica como Flutter Web y Android desde el mismo código de `
 
 ## Estado actual
 
-- Rama de trabajo de esta tanda: `migracion`.
+- Rama de trabajo de esta tanda: `feature/mejoras-futuras`.
 - El proyecto usa Flutter/Dart y Supabase; Firebase se mantiene únicamente como hosting web opcional y origen de la migración.
 - Android, iOS, web, Linux, Windows y macOS tienen carpetas de plataforma en el repositorio.
 - Supabase Auth admite correo/contraseña y Google.
@@ -73,10 +73,10 @@ La aplicación se publica como Flutter Web y Android desde el mismo código de `
 
 ## Flujo de ramas y publicación
 
-- Realizar estos cambios en la rama `migracion`, salvo que el usuario indique otra rama.
-- Al terminar cada solicitud de cambios, revisar `git status`, añadir los cambios de esta tarea y crear un commit en `migracion`.
+- Realizar estos cambios en la rama indicada por el usuario; para esta tanda es `feature/mejoras-futuras`.
+- Al terminar cada solicitud de cambios, revisar `git status`, añadir solo los cambios de esta tarea y crear un commit en la rama de trabajo.
 - No hacer `push` hasta que el usuario confirme explícitamente con «ok».
-- Después de ese «ok», revisar el estado, añadir y commitear cualquier cambio pendiente de esta tanda y publicar la rama con `git push origin migracion`.
+- Después de ese «ok», revisar el estado, añadir y commitear cualquier cambio pendiente de esta tanda y publicar la rama de trabajo.
 - No incluir en el `add` archivos preexistentes o ajenos a la tarea. Si `git add .` incluiría archivos ajenos, añadir selectivamente los archivos de la tarea en lugar de incluirlos accidentalmente.
 - Usar mensajes de commit descriptivos e incluir el trailer `Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>`.
 
@@ -335,6 +335,33 @@ firebase deploy --only hosting --project horario-eba89
 ## Registro de cambios futuros
 
 > Añadir aquí, cronológicamente, cada modificación futura. Para cada entrada indicar fecha, alcance, archivos principales y validación realizada. No borrar entradas anteriores.
+
+### Mejoras futuras solicitadas
+
+- [x] Dashboard de productividad: primera versión con tareas pendientes, vencimientos de los próximos siete días y porcentaje completado.
+- [ ] Modo offline real: permitir consultar y modificar tareas, recordatorios y horarios sin conexión, con sincronización posterior.
+- [ ] Widgets y experiencia Android: mostrar la próxima clase o entrega y ofrecer accesos rápidos desde Android.
+- [ ] Recursos compartidos: compartir enlaces, PDFs y apuntes dentro de una clase.
+
+#### 2026-12-09 - Dashboard y comprobación de actualizaciones
+
+- Cambios:
+  - Se añadió un resumen de productividad en «Mis clases» con pendientes, tareas de los próximos siete días, porcentaje completado y el siguiente examen o tarea.
+  - Al abrir Android se conserva la comprobación automática de nuevas versiones; el diálogo ofrece «Actualizar» y «Cancelar».
+  - Ajustes muestra la versión instalada y permite volver a comprobar actualizaciones, mostrando el mismo diálogo cuando hay una versión nueva.
+- Archivos principales:
+  - `AGENT.md`
+  - `lib/screens/home_screen.dart`
+  - `lib/screens/settings_screen.dart`
+  - `pubspec.yaml`
+  - `pubspec.lock`
+  - `test/home_screen_test.dart`
+- Validación:
+  - `flutter test test/home_screen_test.dart test/settings_screen_test.dart`: correcto.
+  - `flutter test test/app_update_service_test.dart test/app_update_downloader_test.dart`: correcto.
+  - `flutter analyze`: sin diagnósticos.
+  - `flutter build apk --release`: correcto.
+  - `flutter build web --release --base-href /horario/`: correcto.
 
 ### Plantilla
 

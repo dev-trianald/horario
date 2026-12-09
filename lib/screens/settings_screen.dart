@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../theme/app_theme.dart';
@@ -12,6 +13,7 @@ class SettingsScreen extends StatefulWidget {
     required this.isCalendarConnected,
     required this.isCalendarBusy,
     required this.onToggleCalendar,
+    this.onCheckForUpdates,
   });
 
   final SupabaseClient client;
@@ -19,14 +21,17 @@ class SettingsScreen extends StatefulWidget {
   final bool Function() isCalendarConnected;
   final bool Function() isCalendarBusy;
   final Future<void> Function() onToggleCalendar;
+  final Future<void> Function()? onCheckForUpdates;
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
+  final Future<PackageInfo> _packageInfo = PackageInfo.fromPlatform();
   String? _themeError;
   String? _accountError;
+  bool _checkingForUpdates = false;
 
   Future<void> _showSignIn() async {
     await showModalBottomSheet<void>(
@@ -65,6 +70,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
+  Future<void> _checkForUpdates() async {
+    final check = widget.onCheckForUpdates;
+    if (check == null || _checkingForUpdates) return;
+    setState(() => _checkingForUpdates = true);
+    try {
+      await check();
+    } finally {
+      if (mounted) setState(() => _checkingForUpdates = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('Ajustes')),
@@ -75,6 +91,62 @@ class _SettingsScreenState extends State<SettingsScreen> {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
               children: [
+                Text(
+                  'Aplicación',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                const SizedBox(height: 8),
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        FutureBuilder<PackageInfo>(
+                          future: _packageInfo,
+                          builder: (context, snapshot) {
+                            if (snapshot.hasError) {
+                              return Text(
+                                'No se pudo consultar la versión: ${snapshot.error}',
+                                style: TextStyle(
+                                  color: Theme.of(context).colorScheme.error,
+                                ),
+                              );
+                            }
+                            if (!snapshot.hasData) {
+                              return const Text('Consultando versión…');
+                            }
+                            final info = snapshot.data!;
+                            return Text(
+                              'Versión ${info.version}+${info.buildNumber}',
+                              style: Theme.of(context).textTheme.bodyLarge,
+                            );
+                          },
+                        ),
+                        if (widget.onCheckForUpdates != null) ...[
+                          const SizedBox(height: 12),
+                          FilledButton.tonalIcon(
+                            onPressed:
+                                _checkingForUpdates ? null : _checkForUpdates,
+                            icon: _checkingForUpdates
+                                ? const SizedBox.square(
+                                    dimension: 18,
+                                    child: CircularProgressIndicator(
+                                        strokeWidth: 2),
+                                  )
+                                : const Icon(Icons.system_update_alt),
+                            label: Text(
+                              _checkingForUpdates
+                                  ? 'Buscando actualizaciones…'
+                                  : 'Buscar actualizaciones',
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 24),
                 Text(
                   'Cuenta',
                   style: Theme.of(context).textTheme.titleLarge,

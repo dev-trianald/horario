@@ -54,6 +54,7 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _loadingClassMembers = false;
   bool _loadingMemberItems = false;
   bool _calendarBusy = false;
+  bool _checkingForAppUpdate = false;
   bool _showingPasswordRecovery = false;
   bool _showTaskHistory = false;
   bool _showReminderHistory = false;
@@ -525,22 +526,31 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  Future<void> _checkForAppUpdate() async {
+  Future<void> _checkForAppUpdate({bool showUpToDateMessage = false}) async {
+    final service = widget.appUpdateService;
+    if (service == null || _checkingForAppUpdate) return;
+    setState(() => _checkingForAppUpdate = true);
     try {
-      final update = await widget.appUpdateService?.checkForUpdate();
-      if (!mounted || update == null) return;
+      final update = await service.checkForUpdate();
+      if (!mounted) return;
+      if (update == null) {
+        if (showUpToDateMessage) {
+          _showMessage('Ya tienes la versión más reciente.');
+        }
+        return;
+      }
       await showDialog<void>(
         context: context,
         builder: (dialogContext) => AlertDialog(
           icon: const Icon(Icons.system_update_alt),
-          title: const Text('Actualización disponible'),
+          title: const Text('Actualización nueva'),
           content: Text(
             '${update.name}\n\nPuedes descargarla ahora. Android te pedirá confirmar la instalación.',
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Más tarde'),
+              child: const Text('Cancelar'),
             ),
             FilledButton.icon(
               onPressed: () {
@@ -555,6 +565,8 @@ class _HomeScreenState extends State<HomeScreen> {
       );
     } catch (error) {
       _showMessage('No se pudo comprobar si hay actualizaciones: $error');
+    } finally {
+      if (mounted) setState(() => _checkingForAppUpdate = false);
     }
   }
 
@@ -622,6 +634,9 @@ class _HomeScreenState extends State<HomeScreen> {
           isCalendarConnected: () => _calendarService.isConnected,
           isCalendarBusy: () => _calendarBusy,
           onToggleCalendar: _toggleGoogleCalendar,
+          onCheckForUpdates: widget.appUpdateService == null
+              ? null
+              : () => _checkForAppUpdate(showUpToDateMessage: true),
         ),
       ),
     );
@@ -1881,6 +1896,10 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
               const SizedBox(height: 20),
+              if (_user != null) ...[
+                _buildProductivityDashboard(),
+                const SizedBox(height: 20),
+              ],
               if (_classes.isEmpty)
                 _EmptyState(
                   icon: Icons.class_outlined,
@@ -1934,6 +1953,77 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
       );
+
+  Widget _buildProductivityDashboard() {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final pendingTasks = _tasks.where((task) => !task.completed).toList();
+    final upcomingTasks = tasksByDateProximity(
+      pendingTasks.where((task) {
+        final dueDate = taskDueDate(task);
+        return !dueDate.isBefore(today) &&
+            !dueDate.isAfter(today.add(const Duration(days: 7)));
+      }),
+      referenceDate: today,
+    );
+    final completedCount = _tasks.where((task) => task.completed).length;
+    final progress =
+        _tasks.isEmpty ? 0 : (completedCount * 100 / _tasks.length).round();
+    final nextTask = upcomingTasks.firstOrNull;
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Dashboard de productividad',
+              style: Theme.of(context)
+                  .textTheme
+                  .titleMedium
+                  ?.copyWith(fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Expanded(
+                  child: _ProductivityMetric(
+                    label: 'Pendientes',
+                    value: '${pendingTasks.length}',
+                    icon: Icons.checklist,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _ProductivityMetric(
+                    label: 'Próximos 7 días',
+                    value: '${upcomingTasks.length}',
+                    icon: Icons.event_outlined,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _ProductivityMetric(
+                    label: 'Completadas',
+                    value: '$progress%',
+                    icon: Icons.task_alt,
+                  ),
+                ),
+              ],
+            ),
+            if (nextTask != null) ...[
+              const SizedBox(height: 12),
+              Text(
+                'Siguiente: ${nextTask.isExam ? 'Examen' : 'Tarea'} · ${nextTask.subject} · ${calendarWeekdays[taskDueDate(nextTask).weekday - 1]} ${DateFormat('dd/MM').format(taskDueDate(nextTask))}',
+                style: Theme.of(context).textTheme.bodyMedium,
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
 
   Widget _buildOfflineSchedule() {
     final schedule = _offlineSchedule;
@@ -3968,6 +4058,38 @@ class _ExamTag extends StatelessWidget {
         ),
         child: const Text('EXAMEN',
             style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800)),
+      );
+}
+
+class _ProductivityMetric extends StatelessWidget {
+  const _ProductivityMetric({
+    required this.label,
+    required this.value,
+    required this.icon,
+  });
+
+  final String label;
+  final String value;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) => Column(
+        children: [
+          Icon(icon, color: Theme.of(context).colorScheme.primary, size: 20),
+          const SizedBox(height: 4),
+          Text(
+            value,
+            style: Theme.of(context)
+                .textTheme
+                .titleMedium
+                ?.copyWith(fontWeight: FontWeight.w800),
+          ),
+          Text(
+            label,
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.labelSmall,
+          ),
+        ],
       );
 }
 

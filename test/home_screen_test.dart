@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -17,7 +18,21 @@ import 'support/memory_supabase.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  setUp(() => SharedPreferences.setMockInitialValues({}));
+  const packageInfoChannel =
+      MethodChannel('dev.fluttercommunity.plus/package_info');
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+            packageInfoChannel,
+            (_) async => {
+                  'appName': 'TaskDAM',
+                  'packageName': 'com.example.taskdam',
+                  'version': '1.0.2',
+                  'buildNumber': '3',
+                  'buildSignature': '',
+                });
+  });
 
   testWidgets('signed-out class home opens social sign-in options',
       (tester) async {
@@ -36,7 +51,7 @@ void main() {
     expect(find.text('o con correo electrónico'), findsOneWidget);
   });
 
-  testWidgets('shows an update button when a newer Android APK is available',
+  testWidgets('shows the update popup on launch and from settings',
       (tester) async {
     final service = AppUpdateService(
       installedBuildNumber: () async => 100001,
@@ -63,8 +78,80 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
-    expect(find.text('Actualización disponible'), findsOneWidget);
+    expect(find.text('Actualización nueva'), findsOneWidget);
     expect(find.widgetWithText(FilledButton, 'Actualizar'), findsOneWidget);
+
+    await tester.tap(find.text('Cancelar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Actualización nueva'), findsNothing);
+
+    await tester.tap(find.byTooltip('Ajustes'));
+    await tester.pumpAndSettle();
+    expect(find.text('Versión 1.0.2+3'), findsOneWidget);
+    await tester.tap(find.text('Buscar actualizaciones'));
+    await tester.pump();
+    expect(find.text('Actualización nueva'), findsOneWidget);
+    expect(find.text('Cancelar'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('manual update check confirms when the app is up to date',
+      (tester) async {
+    final service = AppUpdateService(
+      installedBuildNumber: () async => 100002,
+      client: MockClient((_) async => http.Response('', 404)),
+    );
+    addTearDown(service.dispose);
+    final client = await MemorySupabase().clientFor();
+
+    await tester.pumpWidget(MaterialApp(
+      home: HomeScreen(client: client, appUpdateService: service),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Ajustes'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Buscar actualizaciones'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Ya tienes la versión más reciente.'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('shows a productivity dashboard with task summary',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+    final client = await MemorySupabase().clientFor(
+      uid: 'dashboard-student',
+      email: 'student@example.com',
+    );
+    final service = TaskService(client);
+    final today = DateTime.now();
+    await service.saveTask(
+      day: calendarWeekdays[today.weekday - 1],
+      subject: 'Matemáticas',
+      message: 'Preparar examen',
+      color: '#2787A0',
+      weekStart: mondayOf(today),
+      isExam: true,
+    );
+
+    await tester.pumpWidget(MaterialApp(
+      home: HomeScreen(client: client),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Dashboard de productividad'), findsOneWidget);
+    expect(find.text('Pendientes'), findsOneWidget);
+    expect(find.text('Próximos 7 días'), findsOneWidget);
+    expect(find.text('Completadas'), findsOneWidget);
+    expect(
+        find.textContaining('Siguiente: Examen · Matemáticas'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
