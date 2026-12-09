@@ -45,7 +45,7 @@ void main() {
     expect(events.any((event) => event.kind == 'Entrega'), isTrue);
   });
 
-  test('prioritizes the nearest overdue task and omits completed tasks', () {
+  test('limits pending tasks to the next seven days', () {
     final events = buildAndroidWidgetEvents(
       classes: const [],
       tasks: [
@@ -69,13 +69,32 @@ void main() {
           isExam: false,
           completed: true,
         ),
+        TaskItem(
+          id: 'upcoming',
+          day: 'Viernes',
+          subject: 'SGE',
+          message: 'Práctica esta semana',
+          color: '#2787A0',
+          weekStart: DateTime(2026, 12, 7),
+          isExam: false,
+          completed: false,
+        ),
+        TaskItem(
+          id: 'outside-window',
+          day: 'Jueves',
+          subject: 'DI',
+          message: 'Fuera del rango',
+          color: '#2787A0',
+          weekStart: DateTime(2026, 12, 14),
+          isExam: false,
+          completed: false,
+        ),
       ],
       now: DateTime(2026, 12, 9, 10),
     );
 
     expect(events, hasLength(1));
-    expect(events.single.title, 'IP2');
-    expect(events.single.kind, 'Examen');
-    expect(events.single.isOverdue, isTrue);
+    expect(events.single.title, 'SGE');
+    expect(events.single.kind, 'Entrega');
   });
 }

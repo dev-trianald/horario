@@ -341,7 +341,7 @@ firebase deploy --only hosting --project horario-eba89
 
 - [x] Dashboard de productividad: primera versión con tareas pendientes, vencimientos de los próximos siete días y porcentaje completado.
 - [ ] Modo offline real (primera fase completada): tareas y recordatorios se pueden consultar/modificar sin conexión y sus cambios se sincronizan con resolución interactiva de conflictos; la edición del horario y la sincronización offline con Google Calendar siguen pendientes.
-- [x] Widgets y experiencia Android: widget nativo de Android con la próxima clase o entrega/examen y accesos directos a Horario y Tareas.
+- [x] Widgets y experiencia Android: resumen, horario semanal, tareas pendientes de siete días y vista combinada deslizable entre horario y actividades.
 - [ ] Recursos compartidos: compartir enlaces, PDFs y apuntes dentro de una clase.
 
 #### 2026-12-09 - Dashboard y comprobación de actualizaciones
@@ -403,6 +403,27 @@ firebase deploy --only hosting --project horario-eba89
   - `android/app/src/main/res/layout/taskdam_widget.xml`
   - `lib/services/android_widget_service.dart`
   - `lib/screens/home_screen.dart`
+  - `test/android_widget_service_test.dart`
+- Validación:
+  - `flutter test test/android_widget_service_test.dart test/home_screen_test.dart`: correcto (22 pruebas).
+  - `flutter analyze`: sin diagnósticos.
+  - `flutter build apk --release`: correcto.
+  - `flutter build web --release --base-href /horario/`: correcto.
+
+#### 2026-12-09 - Variantes de widgets Android
+
+- Cambios:
+  - Se añadieron tres widgets: horario semanal completo, lista desplazable de tareas pendientes de los próximos siete días y una vista combinada deslizable entre horario y actividades.
+  - Se conserva el widget de resumen de la próxima actividad; los cuatro se actualizan con la caché del usuario actual.
+- Archivos principales:
+  - `README.md`
+  - `AGENT.md`
+  - `android/app/src/main/AndroidManifest.xml`
+  - `android/app/src/main/kotlin/com/example/taskdam/TaskdamWidgetProvider.kt`
+  - `android/app/src/main/kotlin/com/example/taskdam/TaskdamWidgetRemoteViewsService.kt`
+  - `android/app/src/main/res/layout/`
+  - `android/app/src/main/res/xml/`
+  - `lib/services/android_widget_service.dart`
   - `test/android_widget_service_test.dart`
 - Validación:
   - `flutter test test/android_widget_service_test.dart test/home_screen_test.dart`: correcto (22 pruebas).

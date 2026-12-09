@@ -6,6 +6,7 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.widget.RemoteViews
 import org.json.JSONArray
 import org.json.JSONObject
@@ -14,151 +15,316 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
-class TaskdamWidgetProvider : AppWidgetProvider() {
+abstract class TaskdamBaseWidgetProvider : AppWidgetProvider() {
+    protected abstract val widgetMode: String
+
     override fun onUpdate(
         context: Context,
         appWidgetManager: AppWidgetManager,
         appWidgetIds: IntArray
     ) {
         appWidgetIds.forEach { id ->
-            appWidgetManager.updateAppWidget(id, createViews(context))
+            appWidgetManager.updateAppWidget(
+                id,
+                TaskdamWidgetRenderer.create(context, id, widgetMode)
+            )
+        }
+        val collectionId = when (widgetMode) {
+            "tasks" -> R.id.widget_task_list
+            "combined" -> R.id.widget_combined_stack
+            else -> null
+        }
+        if (collectionId != null) {
+            appWidgetManager.notifyAppWidgetViewDataChanged(appWidgetIds, collectionId)
         }
     }
+}
+
+class TaskdamWidgetProvider : TaskdamBaseWidgetProvider() {
+    override val widgetMode = "upcoming"
 
     companion object {
         const val ACTION_EXTRA = "taskdam_widget_action"
-        private const val PREFERENCES_NAME = "FlutterSharedPreferences"
-        private const val EVENTS_KEY = "flutter.taskdam_widget_events_v1"
 
         fun refreshAll(context: Context) {
+            val providers = listOf(
+                TaskdamWidgetProvider::class.java,
+                TaskdamScheduleWidgetProvider::class.java,
+                TaskdamTasksWidgetProvider::class.java,
+                TaskdamCombinedWidgetProvider::class.java
+            )
             val manager = AppWidgetManager.getInstance(context)
-            val component = ComponentName(context, TaskdamWidgetProvider::class.java)
-            val widgetIds = manager.getAppWidgetIds(component)
-            if (widgetIds.isNotEmpty()) {
-                TaskdamWidgetProvider().onUpdate(context, manager, widgetIds)
-            }
-        }
-
-        private fun createViews(context: Context): RemoteViews {
-            val views = RemoteViews(context.packageName, R.layout.taskdam_widget)
-            val event = nextEvent(context)
-
-            if (event == null) {
-                views.setTextViewText(R.id.widget_event_title, "Sin próximas tareas")
-                views.setTextViewText(
-                    R.id.widget_event_detail,
-                    "Tu horario aparecerá aquí."
-                )
-                views.setTextViewText(R.id.widget_event_when, "Todo al día")
-            } else {
-                views.setTextViewText(
-                    R.id.widget_event_title,
-                    event.optString("title", "Próxima actividad")
-                )
-                val kind = event.optString("kind", "")
-                val detail = event.optString("detail", "")
-                views.setTextViewText(
-                    R.id.widget_event_detail,
-                    listOf(kind, detail).filter { it.isNotBlank() }
-                        .joinToString(" · ")
-                )
-                views.setTextViewText(
-                    R.id.widget_event_when,
-                    formatEventTime(
-                        event.optLong("timestamp"),
-                        event.optBoolean("overdue")
+            providers.forEach { provider ->
+                val component = ComponentName(context, provider)
+                val ids = manager.getAppWidgetIds(component)
+                if (ids.isNotEmpty()) {
+                    context.sendBroadcast(
+                        Intent(AppWidgetManager.ACTION_APPWIDGET_UPDATE)
+                            .setComponent(component)
+                            .putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
                     )
-                )
-            }
-
-            views.setOnClickPendingIntent(
-                R.id.widget_root,
-                activityIntent(context, requestCode = 0)
-            )
-            views.setOnClickPendingIntent(
-                R.id.widget_schedule,
-                activityIntent(context, "schedule", requestCode = 1)
-            )
-            views.setOnClickPendingIntent(
-                R.id.widget_tasks,
-                activityIntent(context, "tasks", requestCode = 2)
-            )
-            return views
-        }
-
-        private fun nextEvent(context: Context): JSONObject? {
-            val preferences = context.getSharedPreferences(
-                PREFERENCES_NAME,
-                Context.MODE_PRIVATE
-            )
-            val encoded = preferences.getString(EVENTS_KEY, null) ?: return null
-            val events = JSONArray(encoded)
-            val now = System.currentTimeMillis()
-            var overdue: JSONObject? = null
-            var upcoming: JSONObject? = null
-
-            for (index in 0 until events.length()) {
-                val event = events.optJSONObject(index) ?: continue
-                val timestamp = event.optLong("timestamp")
-                if (event.optBoolean("overdue")) {
-                    if (overdue == null ||
-                        timestamp < overdue.optLong("timestamp")
-                    ) {
-                        overdue = event
-                    }
-                } else if (timestamp >= now &&
-                    (upcoming == null ||
-                        timestamp < upcoming.optLong("timestamp"))
-                ) {
-                    upcoming = event
                 }
             }
-            return overdue ?: upcoming
+        }
+    }
+}
+
+class TaskdamScheduleWidgetProvider : TaskdamBaseWidgetProvider() {
+    override val widgetMode = "schedule"
+}
+
+class TaskdamTasksWidgetProvider : TaskdamBaseWidgetProvider() {
+    override val widgetMode = "tasks"
+}
+
+class TaskdamCombinedWidgetProvider : TaskdamBaseWidgetProvider() {
+    override val widgetMode = "combined"
+}
+
+internal object TaskdamWidgetRenderer {
+    private const val PREFERENCES_NAME = "FlutterSharedPreferences"
+    private const val EVENTS_KEY = "flutter.taskdam_widget_events_v1"
+    private const val CLASSES_KEY = "flutter.taskdam_widget_classes_v1"
+
+    fun create(context: Context, widgetId: Int, mode: String): RemoteViews =
+        when (mode) {
+            "schedule" -> createSchedule(context)
+            "tasks" -> createTasks(context, widgetId)
+            "combined" -> createCombined(context, widgetId)
+            else -> createUpcoming(context)
         }
 
-        private fun formatEventTime(timestamp: Long, overdue: Boolean): String {
-            val eventDate = Calendar.getInstance().apply {
-                timeInMillis = timestamp
-            }
-            val today = Calendar.getInstance()
-            val eventDay = eventDate.clone() as Calendar
-            val currentDay = today.clone() as Calendar
-            eventDay.set(Calendar.HOUR_OF_DAY, 0)
-            eventDay.set(Calendar.MINUTE, 0)
-            eventDay.set(Calendar.SECOND, 0)
-            eventDay.set(Calendar.MILLISECOND, 0)
-            currentDay.set(Calendar.HOUR_OF_DAY, 0)
-            currentDay.set(Calendar.MINUTE, 0)
-            currentDay.set(Calendar.SECOND, 0)
-            currentDay.set(Calendar.MILLISECOND, 0)
-            val dayOffset = ((eventDay.timeInMillis - currentDay.timeInMillis) /
-                (24 * 60 * 60 * 1000)).toInt()
-            val time = SimpleDateFormat("HH:mm", Locale("es", "ES"))
-                .format(Date(timestamp))
-            val day = when (dayOffset) {
-                0 -> "Hoy"
-                1 -> "Mañana"
-                else -> SimpleDateFormat("EEE d MMM", Locale("es", "ES"))
-                    .format(Date(timestamp))
-                    .replaceFirstChar { it.uppercase(Locale("es", "ES")) }
-            }
-            return if (overdue) "Vencida · $day" else "$day · $time"
-        }
+    private fun createUpcoming(context: Context): RemoteViews {
+        val views = RemoteViews(context.packageName, R.layout.taskdam_widget)
+        val event = nextEvent(context)
 
-        private fun activityIntent(
-            context: Context,
-            action: String? = null,
-            requestCode: Int
-        ): PendingIntent {
-            val intent = Intent(context, MainActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            if (action != null) intent.putExtra(ACTION_EXTRA, action)
-            return PendingIntent.getActivity(
-                context,
-                requestCode,
-                intent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        if (event == null) {
+            views.setTextViewText(R.id.widget_event_title, "Sin próximas tareas")
+            views.setTextViewText(
+                R.id.widget_event_detail,
+                "Tu horario aparecerá aquí."
+            )
+            views.setTextViewText(R.id.widget_event_when, "Todo al día")
+        } else {
+            views.setTextViewText(
+                R.id.widget_event_title,
+                event.optString("title", "Próxima actividad")
+            )
+            val kind = event.optString("kind", "")
+            val detail = event.optString("detail", "")
+            views.setTextViewText(
+                R.id.widget_event_detail,
+                listOf(kind, detail).filter { it.isNotBlank() }
+                    .joinToString(" · ")
+            )
+            views.setTextViewText(
+                R.id.widget_event_when,
+                formatEventTime(
+                    event.optLong("timestamp"),
+                    event.optBoolean("overdue")
+                )
             )
         }
+        views.setOnClickPendingIntent(
+            R.id.widget_root,
+            activityIntent(context, requestCode = 0)
+        )
+        views.setOnClickPendingIntent(
+            R.id.widget_schedule,
+            activityIntent(context, "schedule", requestCode = 1)
+        )
+        views.setOnClickPendingIntent(
+            R.id.widget_tasks,
+            activityIntent(context, "tasks", requestCode = 2)
+        )
+        return views
+    }
+
+    private fun createSchedule(context: Context): RemoteViews {
+        val views = RemoteViews(context.packageName, R.layout.taskdam_schedule_widget)
+        val schedule = schedule(context)
+        views.setTextViewText(
+            R.id.widget_schedule_name,
+            schedule?.optString("name") ?: "Horario semanal"
+        )
+        views.setTextViewText(
+            R.id.widget_schedule_content,
+            schedule?.let(::formatSchedule) ?: "Abre TaskDAM para cargar tu horario."
+        )
+        views.setOnClickPendingIntent(
+            R.id.widget_schedule_root,
+            activityIntent(context, "schedule", requestCode = 3)
+        )
+        return views
+    }
+
+    private fun createTasks(context: Context, widgetId: Int): RemoteViews {
+        val views = RemoteViews(context.packageName, R.layout.taskdam_tasks_widget)
+        val intent = collectionIntent(context, widgetId, "tasks")
+        views.setRemoteAdapter(R.id.widget_task_list, intent)
+        views.setEmptyView(R.id.widget_task_list, R.id.widget_tasks_empty)
+        views.setOnClickPendingIntent(
+            R.id.widget_tasks_open,
+            activityIntent(context, "tasks", requestCode = 4)
+        )
+        return views
+    }
+
+    private fun createCombined(context: Context, widgetId: Int): RemoteViews {
+        val views = RemoteViews(context.packageName, R.layout.taskdam_combined_widget)
+        val intent = collectionIntent(context, widgetId, "combined")
+        views.setRemoteAdapter(R.id.widget_combined_stack, intent)
+        views.setEmptyView(R.id.widget_combined_stack, R.id.widget_combined_empty)
+        views.setOnClickPendingIntent(
+            R.id.widget_combined_open,
+            activityIntent(context, requestCode = 5)
+        )
+        return views
+    }
+
+    private fun collectionIntent(
+        context: Context,
+        widgetId: Int,
+        mode: String
+    ): Intent = Intent(context, TaskdamWidgetRemoteViewsService::class.java)
+        .putExtra(TaskdamWidgetRemoteViewsService.EXTRA_MODE, mode)
+        .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
+        .setData(
+            Uri.parse("taskdam-widget://$mode/$widgetId")
+        )
+
+    private fun nextEvent(context: Context): JSONObject? {
+        val preferences = preferences(context)
+        val encoded = preferences.getString(EVENTS_KEY, null) ?: return null
+        val events = JSONArray(encoded)
+        val now = System.currentTimeMillis()
+        var upcoming: JSONObject? = null
+        for (index in 0 until events.length()) {
+            val event = events.optJSONObject(index) ?: continue
+            val timestamp = event.optLong("timestamp")
+            if (timestamp >= now &&
+                (upcoming == null || timestamp < upcoming.optLong("timestamp"))
+            ) {
+                upcoming = event
+            }
+        }
+        return upcoming
+    }
+
+    internal fun taskEvents(context: Context): List<JSONObject> {
+        val encoded = preferences(context).getString(EVENTS_KEY, null) ?: return emptyList()
+        val events = JSONArray(encoded)
+        return (0 until events.length())
+            .mapNotNull { events.optJSONObject(it) }
+            .filter { it.optString("kind") != "Clase" }
+            .sortedBy { it.optLong("timestamp") }
+    }
+
+    internal fun schedule(context: Context): JSONObject? {
+        val encoded = preferences(context).getString(CLASSES_KEY, null) ?: return null
+        val schedules = JSONArray(encoded)
+        return (0 until schedules.length())
+            .mapNotNull { schedules.optJSONObject(it) }
+            .firstOrNull { it.optBoolean("has_schedule") }
+    }
+
+    internal fun formatSchedule(schedule: JSONObject): String {
+        val times = schedule.optJSONArray("times") ?: JSONArray()
+        val subjects = mutableMapOf<String, String>()
+        val subjectRows = schedule.optJSONArray("subjects") ?: JSONArray()
+        for (index in 0 until subjectRows.length()) {
+            val subject = subjectRows.optJSONObject(index) ?: continue
+            subjects[subject.optString("id")] = subject.optString("name")
+        }
+        val cells = schedule.optJSONObject("cells") ?: JSONObject()
+        val timeLabels = (0 until times.length()).map { index ->
+            times.optString(index).substringBefore('-').trim()
+        }
+        val output = StringBuilder()
+        output.append(timeLabels.joinToString("  ") { it.replace(":00", "") })
+        val days = listOf(
+            "Lunes" to "Lun",
+            "Martes" to "Mar",
+            "Miércoles" to "Mié",
+            "Jueves" to "Jue",
+            "Viernes" to "Vie"
+        )
+        days.forEach { (day, shortDay) ->
+            output.append('\n').append(shortDay).append("  ")
+            output.append(
+                (0 until minOf(times.length(), 6)).joinToString("  ") { period ->
+                    val subjectId = cells.optString("${day}_$period")
+                    abbreviate(subjects[subjectId].orEmpty())
+                }
+            )
+        }
+        return output.toString()
+    }
+
+    internal fun formatTaskList(events: List<JSONObject>, limit: Int = 6): String =
+        events.take(limit).joinToString("\n") { event ->
+            val subject = event.optString("title")
+            val detail = event.optString("detail")
+            val day = formatEventDate(event.optLong("timestamp"))
+            listOf(day, subject, detail).filter { it.isNotBlank() }
+                .joinToString(" · ")
+        }.ifEmpty { "No hay tareas pendientes esta semana." }
+
+    internal fun formatTaskDate(timestamp: Long): String =
+        formatEventDate(timestamp)
+
+    private fun abbreviate(subject: String): String = when {
+        subject.isBlank() -> "—"
+        subject.length <= 6 -> subject
+        else -> subject.take(5)
+    }
+
+    private fun preferences(context: Context) =
+        context.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
+
+    private fun formatEventTime(timestamp: Long, overdue: Boolean): String {
+        val eventDate = Calendar.getInstance().apply { timeInMillis = timestamp }
+        val today = Calendar.getInstance()
+        val eventDay = eventDate.clone() as Calendar
+        val currentDay = today.clone() as Calendar
+        eventDay.set(Calendar.HOUR_OF_DAY, 0)
+        eventDay.set(Calendar.MINUTE, 0)
+        eventDay.set(Calendar.SECOND, 0)
+        eventDay.set(Calendar.MILLISECOND, 0)
+        currentDay.set(Calendar.HOUR_OF_DAY, 0)
+        currentDay.set(Calendar.MINUTE, 0)
+        currentDay.set(Calendar.SECOND, 0)
+        currentDay.set(Calendar.MILLISECOND, 0)
+        val dayOffset = ((eventDay.timeInMillis - currentDay.timeInMillis) /
+            (24 * 60 * 60 * 1000)).toInt()
+        val time = SimpleDateFormat("HH:mm", Locale("es", "ES"))
+            .format(Date(timestamp))
+        val day = when (dayOffset) {
+            0 -> "Hoy"
+            1 -> "Mañana"
+            else -> formatEventDate(timestamp)
+        }
+        return if (overdue) "Vencida · $day" else "$day · $time"
+    }
+
+    private fun formatEventDate(timestamp: Long): String =
+        SimpleDateFormat("EEE d MMM", Locale("es", "ES"))
+            .format(Date(timestamp))
+            .replaceFirstChar { it.uppercase(Locale("es", "ES")) }
+
+    private fun activityIntent(
+        context: Context,
+        action: String? = null,
+        requestCode: Int
+    ): PendingIntent {
+        val intent = Intent(context, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        if (action != null) intent.putExtra(TaskdamWidgetProvider.ACTION_EXTRA, action)
+        return PendingIntent.getActivity(
+            context,
+            requestCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
     }
 }

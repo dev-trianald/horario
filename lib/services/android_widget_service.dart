@@ -9,6 +9,7 @@ import '../models/schedule_class.dart';
 import '../models/task.dart';
 
 const androidWidgetEventsPreferenceKey = 'taskdam_widget_events_v1';
+const androidWidgetClassesPreferenceKey = 'taskdam_widget_classes_v1';
 const _widgetChannel = MethodChannel('taskdam/android_widget');
 
 class AndroidWidgetEvent {
@@ -17,21 +18,18 @@ class AndroidWidgetEvent {
     required this.kind,
     required this.title,
     required this.detail,
-    this.isOverdue = false,
   });
 
   final int timestamp;
   final String kind;
   final String title;
   final String detail;
-  final bool isOverdue;
 
   Map<String, dynamic> toMap() => {
         'timestamp': timestamp,
         'kind': kind,
         'title': title,
         'detail': detail,
-        'overdue': isOverdue,
       };
 }
 
@@ -79,6 +77,10 @@ List<AndroidWidgetEvent> buildAndroidWidgetEvents({
     final weekdayIndex = calendarWeekdays.indexOf(task.day);
     if (weekdayIndex < 0) continue;
     final dueDate = mondayOf(task.weekStart).add(Duration(days: weekdayIndex));
+    if (dueDate.isBefore(today) ||
+        dueDate.isAfter(today.add(const Duration(days: 7)))) {
+      continue;
+    }
     final dueAt = DateTime(dueDate.year, dueDate.month, dueDate.day, 23, 59);
     events.add(AndroidWidgetEvent(
       timestamp: dueAt.millisecondsSinceEpoch,
@@ -87,19 +89,11 @@ List<AndroidWidgetEvent> buildAndroidWidgetEvents({
       detail: task.message.isNotEmpty
           ? task.message
           : classesById[task.scheduleId] ?? '',
-      isOverdue: dueDate.isBefore(today),
     ));
   }
 
-  final overdueEvents = events.where((event) => event.isOverdue).toList()
-    ..sort((first, second) => first.timestamp.compareTo(second.timestamp));
-  final upcomingEvents = events.where((event) => !event.isOverdue).toList()
-    ..sort((first, second) => first.timestamp.compareTo(second.timestamp));
-
-  return [
-    if (overdueEvents.isNotEmpty) overdueEvents.first,
-    ...upcomingEvents.take(50),
-  ];
+  events.sort((first, second) => first.timestamp.compareTo(second.timestamp));
+  return events;
 }
 
 class AndroidWidgetService {
@@ -109,18 +103,23 @@ class AndroidWidgetService {
     DateTime? now,
   }) async {
     if (!_isAndroid) return;
+    final classList = classes.toList();
     final events = buildAndroidWidgetEvents(
-      classes: classes,
+      classes: classList,
       tasks: tasks,
       now: now ?? DateTime.now(),
     );
     final preferences = await SharedPreferences.getInstance();
-    final saved = await preferences.setString(
+    final eventsSaved = await preferences.setString(
       androidWidgetEventsPreferenceKey,
       jsonEncode(events.map((event) => event.toMap()).toList()),
     );
-    if (!saved) {
-      throw StateError('No se pudieron guardar los datos del widget.');
+    final classesSaved = await preferences.setString(
+      androidWidgetClassesPreferenceKey,
+      jsonEncode(classList.map((item) => item.toMap()).toList()),
+    );
+    if (!eventsSaved || !classesSaved) {
+      throw StateError('No se pudieron guardar los datos de los widgets.');
     }
     await _widgetChannel.invokeMethod<void>('refresh');
   }

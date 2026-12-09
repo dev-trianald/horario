@@ -6,6 +6,7 @@
         android:icon="@mipmap/ic_launcher">
         <receiver
             android:name=".TaskdamWidgetProvider"
+            android:label="@string/taskdam_widget_label"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
@@ -14,6 +15,43 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/taskdam_widget_info" />
         </receiver>
+        <receiver
+            android:name=".TaskdamScheduleWidgetProvider"
+            android:label="@string/taskdam_schedule_widget_label"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/taskdam_schedule_widget_info" />
+        </receiver>
+        <receiver
+            android:name=".TaskdamTasksWidgetProvider"
+            android:label="@string/taskdam_tasks_widget_label"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/taskdam_tasks_widget_info" />
+        </receiver>
+        <receiver
+            android:name=".TaskdamCombinedWidgetProvider"
+            android:label="@string/taskdam_combined_widget_label"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/taskdam_combined_widget_info" />
+        </receiver>
+        <service
+            android:name=".TaskdamWidgetRemoteViewsService"
+            android:exported="false"
+            android:permission="android.permission.BIND_REMOTEVIEWS" />
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.updates"

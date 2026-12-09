@@ -1,6 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="taskdam_widget_description">Próxima clase o entrega y accesos rápidos.</string>
+    <string name="taskdam_schedule_widget_description">Horario completo de la semana.</string>
+    <string name="taskdam_tasks_widget_description">Tareas pendientes de los próximos siete días.</string>
+    <string name="taskdam_combined_widget_description">Desliza entre tu horario semanal y las próximas actividades.</string>
+    <string name="taskdam_widget_label">TaskDAM · Próxima actividad</string>
+    <string name="taskdam_schedule_widget_label">TaskDAM · Horario semanal</string>
+    <string name="taskdam_tasks_widget_label">TaskDAM · Tareas de 7 días</string>
+    <string name="taskdam_combined_widget_label">TaskDAM · Horario y tareas</string>
     <!-- Theme applied to the Android Window while the process is starting when the OS's Dark Mode setting is off -->
     <style name="LaunchTheme" parent="@android:style/Theme.Light.NoTitleBar">
         <!-- Show a splash screen on the activity. Automatically removed when
