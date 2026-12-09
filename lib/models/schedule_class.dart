@@ -65,6 +65,16 @@ class ScheduleClass {
         accessCode: map['access_code'] as String? ?? '',
       );
 
+  Map<String, dynamic> toMap() => {
+        'id': id,
+        'name': name,
+        'has_schedule': hasSchedule,
+        'subjects': subjects.map((subject) => subject.toMap()).toList(),
+        'cells': cells,
+        'times': times,
+        'access_code': accessCode,
+      };
+
   ClassSubject? subjectById(String? subjectId) {
     for (final subject in subjects) {
       if (subject.id == subjectId) return subject;

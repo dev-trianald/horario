@@ -1,15 +1,43 @@
+import 'dart:async';
 import 'dart:math';
 
+import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../data/schedule.dart';
 import '../models/schedule_class.dart';
 import '../models/task.dart';
+import 'offline_data_store.dart';
+
+class CachedUserData {
+  const CachedUserData({
+    required this.classes,
+    required this.tasks,
+    required this.reminders,
+    required this.pendingMutationCount,
+  });
+
+  final List<ScheduleClass> classes;
+  final List<TaskItem> tasks;
+  final List<ReminderItem> reminders;
+  final int pendingMutationCount;
+}
+
+class OfflineSyncConflict {
+  const OfflineSyncConflict({
+    required this.mutation,
+    required this.serverRow,
+  });
+
+  final OfflineMutation mutation;
+  final Map<String, dynamic>? serverRow;
+}
 
 class TaskService {
   TaskService(this._client);
 
   final SupabaseClient _client;
+  final OfflineDataStore _offlineStore = OfflineDataStore();
 
   User get _user {
     final user = _client.auth.currentUser;
@@ -351,6 +379,119 @@ class TaskService {
     return rows.map((row) => ReminderItem.fromMap(row)).toList();
   }
 
+  Future<CachedUserData?> loadOfflineData() async {
+    final snapshot = await _offlineStore.load(_userId);
+    if (!snapshot.hasCachedData) return null;
+    return CachedUserData(
+      classes:
+          snapshot.classes.map((row) => ScheduleClass.fromMap(row)).toList(),
+      tasks: snapshot.tasks.map((row) => TaskItem.fromMap(row)).toList(),
+      reminders:
+          snapshot.reminders.map((row) => ReminderItem.fromMap(row)).toList(),
+      pendingMutationCount: snapshot.pendingMutations.length,
+    );
+  }
+
+  Future<int> pendingOfflineMutationCount() async =>
+      (await _offlineStore.load(_userId)).pendingMutations.length;
+
+  Future<bool> hasPendingOfflineMutation(String table, String id) async =>
+      (await _offlineStore.load(_userId)).pendingMutations.any(
+            (mutation) => mutation.table == table && mutation.id == id,
+          );
+
+  Future<void> cacheUserData({
+    required List<ScheduleClass> classes,
+    required List<TaskItem> tasks,
+    required List<ReminderItem> reminders,
+  }) async {
+    final snapshot = await _offlineStore.load(_userId)
+      ..cacheRemoteRows(
+        'classes',
+        classes.map((item) => item.toMap()).toList(),
+      )
+      ..cacheRemoteRows('tasks', tasks.map((item) => item.toMap()).toList())
+      ..cacheRemoteRows(
+        'reminders',
+        reminders.map((item) => item.toMap()).toList(),
+      );
+    await _offlineStore.save(_userId, snapshot);
+  }
+
+  bool isNetworkError(Object error) {
+    if (error is http.ClientException || error is TimeoutException) return true;
+    final message = error.toString().toLowerCase();
+    return message.contains('failed to fetch') ||
+        message.contains('network is unreachable') ||
+        message.contains('connection timed out') ||
+        message.contains('socketexception') ||
+        message.contains('network request failed');
+  }
+
+  Future<List<OfflineSyncConflict>> syncPendingChanges() async {
+    final snapshot = await _offlineStore.load(_userId);
+    final conflicts = <OfflineSyncConflict>[];
+    for (final mutation
+        in List<OfflineMutation>.from(snapshot.pendingMutations)) {
+      final serverRow = await _loadRemoteRow(mutation.table, mutation.id);
+      if (_sameRecord(mutation.table, mutation.local, serverRow)) {
+        snapshot.finishMutation(mutation, serverRow);
+        await _offlineStore.save(_userId, snapshot);
+        continue;
+      }
+      if (!_sameRecord(mutation.table, mutation.base, serverRow)) {
+        conflicts.add(OfflineSyncConflict(
+          mutation: mutation,
+          serverRow: serverRow,
+        ));
+        continue;
+      }
+      final savedRow = await _applyMutation(mutation);
+      snapshot.finishMutation(mutation, savedRow);
+      await _offlineStore.save(_userId, snapshot);
+    }
+    return conflicts;
+  }
+
+  Future<OfflineSyncConflict?> resolveOfflineConflict(
+    OfflineSyncConflict conflict, {
+    required bool keepLocal,
+  }) async {
+    final snapshot = await _offlineStore.load(_userId);
+    final mutationIndex = snapshot.pendingMutations.indexWhere(
+      (item) =>
+          item.table == conflict.mutation.table &&
+          item.id == conflict.mutation.id,
+    );
+    if (mutationIndex < 0) return null;
+    final mutation = snapshot.pendingMutations[mutationIndex];
+    final currentServerRow = await _loadRemoteRow(mutation.table, mutation.id);
+    if (!_sameRecord(
+      mutation.table,
+      conflict.serverRow,
+      currentServerRow,
+    )) {
+      return OfflineSyncConflict(
+        mutation: mutation,
+        serverRow: currentServerRow,
+      );
+    }
+    if (keepLocal) {
+      final acceptedMutation = OfflineMutation(
+        table: mutation.table,
+        id: mutation.id,
+        base: currentServerRow,
+        local: mutation.local,
+      );
+      final savedRow = await _applyMutation(acceptedMutation);
+      snapshot.finishMutation(acceptedMutation, savedRow);
+    } else {
+      snapshot.finishMutation(mutation, currentServerRow);
+    }
+    await _offlineStore.save(_userId, snapshot);
+    return null;
+  }
+
   Future<String> saveTask({
     String? id,
     required String day,
@@ -361,6 +502,7 @@ class TaskService {
     required bool isExam,
     String? scheduleId,
   }) async {
+    final userId = _userId;
     final values = <String, dynamic>{
       'day': day,
       'subject': subject,
@@ -370,31 +512,45 @@ class TaskService {
       'is_exam': isExam,
     };
     if (scheduleId != null) values['schedule_id'] = scheduleId;
-    if (id == null) {
-      values['user_id'] = _userId;
-      values['completed'] = false;
-      final row =
-          await _client.from('tasks').insert(values).select('id').single();
-      return row['id'] as String;
-    }
-    await _client
-        .from('tasks')
-        .update(values)
-        .eq('id', id)
-        .eq('user_id', _userId);
-    return id;
+    final taskId = id ?? _newRecordId();
+    final snapshot = await _offlineStore.load(userId);
+    final previous = _findMutation(snapshot, 'tasks', taskId);
+    final cachedTask = _findRow(snapshot, 'tasks', taskId);
+    final base = previous != null
+        ? previous.base
+        : cachedTask ??
+            (id == null ? null : await _loadRemoteRow('tasks', taskId));
+    final local = <String, dynamic>{
+      ...?cachedTask,
+      ...?base,
+      ...values,
+      'id': taskId,
+      'user_id': userId,
+      'completed': cachedTask?['completed'] as bool? ??
+          base?['completed'] as bool? ??
+          false,
+      'created_at': cachedTask?['created_at'] ??
+          base?['created_at'] ??
+          DateTime.now().toUtc().toIso8601String(),
+    };
+    await _submitMutation(
+      snapshot,
+      OfflineMutation(
+        table: 'tasks',
+        id: taskId,
+        base: base,
+        local: local,
+      ),
+    );
+    return taskId;
   }
 
   Future<void> setTaskCompleted(String id, bool completed) async {
-    await _client
-        .from('tasks')
-        .update({'completed': completed})
-        .eq('id', id)
-        .eq('user_id', _userId);
+    await _updateCachedRow('tasks', id, {'completed': completed});
   }
 
   Future<void> deleteTask(String id) async {
-    await _client.from('tasks').delete().eq('id', id).eq('user_id', _userId);
+    await _deleteCachedRow('tasks', id);
   }
 
   Future<void> saveReminder({
@@ -403,37 +559,203 @@ class TaskService {
     required String message,
     String? scheduleId,
   }) async {
+    final userId = _userId;
     final values = <String, dynamic>{
       'subject': subject,
       'message': message,
     };
     if (scheduleId != null) values['schedule_id'] = scheduleId;
-    if (id == null) {
-      values['user_id'] = _userId;
-      values['completed'] = false;
-      await _client.from('reminders').insert(values);
-      return;
-    }
-    await _client
-        .from('reminders')
-        .update(values)
-        .eq('id', id)
-        .eq('user_id', _userId);
+    final reminderId = id ?? _newRecordId();
+    final snapshot = await _offlineStore.load(userId);
+    final previous = _findMutation(snapshot, 'reminders', reminderId);
+    final cachedReminder = _findRow(snapshot, 'reminders', reminderId);
+    final base = previous != null
+        ? previous.base
+        : cachedReminder ??
+            (id == null ? null : await _loadRemoteRow('reminders', reminderId));
+    final local = <String, dynamic>{
+      ...?cachedReminder,
+      ...?base,
+      ...values,
+      'id': reminderId,
+      'user_id': userId,
+      'completed': cachedReminder?['completed'] as bool? ??
+          base?['completed'] as bool? ??
+          false,
+      'created_at': cachedReminder?['created_at'] ??
+          base?['created_at'] ??
+          DateTime.now().toUtc().toIso8601String(),
+    };
+    await _submitMutation(
+      snapshot,
+      OfflineMutation(
+        table: 'reminders',
+        id: reminderId,
+        base: base,
+        local: local,
+      ),
+    );
   }
 
   Future<void> setReminderCompleted(String id, bool completed) async {
-    await _client
-        .from('reminders')
-        .update({'completed': completed})
-        .eq('id', id)
-        .eq('user_id', _userId);
+    await _updateCachedRow('reminders', id, {'completed': completed});
   }
 
   Future<void> deleteReminder(String id) async {
-    await _client
-        .from('reminders')
-        .delete()
-        .eq('id', id)
-        .eq('user_id', _userId);
+    await _deleteCachedRow('reminders', id);
   }
+
+  Future<void> _submitMutation(
+    OfflineDataSnapshot snapshot,
+    OfflineMutation mutation,
+  ) async {
+    final before = OfflineDataSnapshot.fromMap(snapshot.toMap());
+    snapshot.queueMutation(mutation);
+    await _offlineStore.save(_userId, snapshot);
+    Map<String, dynamic>? savedRow;
+    try {
+      savedRow = await _applyMutation(mutation);
+    } catch (error) {
+      if (isNetworkError(error)) return;
+      await _offlineStore.save(_userId, before);
+      rethrow;
+    }
+    snapshot.finishMutation(mutation, savedRow);
+    await _offlineStore.save(_userId, snapshot);
+  }
+
+  Future<void> _updateCachedRow(
+    String table,
+    String id,
+    Map<String, dynamic> updates,
+  ) async {
+    final userId = _userId;
+    final snapshot = await _offlineStore.load(userId);
+    final previous = _findMutation(snapshot, table, id);
+    final cached = _findRow(snapshot, table, id);
+    final base = previous?.base ?? cached ?? await _loadRemoteRow(table, id);
+    if (base == null) {
+      throw StateError('No se encontró el elemento que quieres actualizar.');
+    }
+    await _submitMutation(
+      snapshot,
+      OfflineMutation(
+        table: table,
+        id: id,
+        base: previous == null ? base : previous.base,
+        local: {...base, ...updates},
+      ),
+    );
+  }
+
+  Future<void> _deleteCachedRow(String table, String id) async {
+    final userId = _userId;
+    final snapshot = await _offlineStore.load(userId);
+    final previous = _findMutation(snapshot, table, id);
+    final cached = _findRow(snapshot, table, id);
+    final base = previous?.base ?? cached ?? await _loadRemoteRow(table, id);
+    if (base == null) {
+      throw StateError('No se encontró el elemento que quieres eliminar.');
+    }
+    await _submitMutation(
+      snapshot,
+      OfflineMutation(
+        table: table,
+        id: id,
+        base: previous == null ? base : previous.base,
+        local: null,
+      ),
+    );
+  }
+
+  Future<Map<String, dynamic>?> _applyMutation(
+    OfflineMutation mutation,
+  ) async {
+    if (mutation.local == null) {
+      await _client
+          .from(mutation.table)
+          .delete()
+          .eq('id', mutation.id)
+          .eq('user_id', _userId);
+      return null;
+    }
+    if (mutation.base == null) {
+      final row = await _client
+          .from(mutation.table)
+          .insert(mutation.local!)
+          .select()
+          .single();
+      return Map<String, dynamic>.from(row);
+    }
+    await _client
+        .from(mutation.table)
+        .update(mutation.local!)
+        .eq('id', mutation.id)
+        .eq('user_id', _userId);
+    return Map<String, dynamic>.from(mutation.local!);
+  }
+
+  Future<Map<String, dynamic>?> _loadRemoteRow(String table, String id) async {
+    final rows = await _client
+        .from(table)
+        .select()
+        .eq('id', id)
+        .eq('user_id', _userId)
+        .limit(1);
+    return rows.isEmpty ? null : Map<String, dynamic>.from(rows.single);
+  }
+
+  OfflineMutation? _findMutation(
+    OfflineDataSnapshot snapshot,
+    String table,
+    String id,
+  ) {
+    for (final mutation in snapshot.pendingMutations) {
+      if (mutation.table == table && mutation.id == id) return mutation;
+    }
+    return null;
+  }
+
+  Map<String, dynamic>? _findRow(
+    OfflineDataSnapshot snapshot,
+    String table,
+    String id,
+  ) {
+    for (final row in snapshot.rowsFor(table)) {
+      if (row['id'] == id) return row;
+    }
+    return null;
+  }
+
+  bool _sameRecord(
+    String table,
+    Map<String, dynamic>? first,
+    Map<String, dynamic>? second,
+  ) {
+    if (first == null || second == null) return first == second;
+    final fields = switch (table) {
+      'tasks' => const [
+          'id',
+          'day',
+          'subject',
+          'message',
+          'color',
+          'week_start',
+          'is_exam',
+          'completed',
+          'schedule_id',
+        ],
+      'reminders' => const [
+          'id',
+          'subject',
+          'message',
+          'completed',
+          'schedule_id',
+        ],
+      _ => throw ArgumentError.value(table, 'table', 'Unknown table'),
+    };
+    return fields.every((field) => first[field] == second[field]);
+  }
+
+  String _newRecordId() => _newSubjectId();
 }

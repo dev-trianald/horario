@@ -126,6 +126,7 @@ void main() {
       tester.view.resetPhysicalSize();
       tester.view.resetDevicePixelRatio();
     });
+
     final client = await MemorySupabase().clientFor(
       uid: 'dashboard-student',
       email: 'student@example.com',
@@ -153,6 +154,123 @@ void main() {
     expect(
         find.textContaining('Siguiente: Examen · Matemáticas'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('shows cached data and accepts task edits offline',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+    final backend = MemorySupabase();
+    final client = await backend.clientFor(
+      uid: 'offline-home-student',
+      email: 'offline@example.com',
+    );
+    final service = TaskService(client);
+    final classId = await service.createClass(
+      '2º DAM',
+      'OFFLINE2',
+      scheduleTemplate: const ScheduleClass(
+        id: 'offline-template',
+        name: 'Horario',
+        hasSchedule: true,
+        subjects: [
+          ClassSubject(
+            id: 'programacion',
+            name: 'Programación',
+            teacher: 'Lucía',
+            color: '#2787A0',
+          ),
+        ],
+        cells: {'Lunes_0': 'programacion'},
+      ),
+    );
+    await service.saveTask(
+      day: 'Lunes',
+      subject: 'Programación',
+      message: 'Tarea guardada',
+      color: '#2787A0',
+      weekStart: mondayOf(DateTime.now()),
+      isExam: false,
+      scheduleId: classId,
+    );
+    await service.cacheUserData(
+      classes: await service.loadClasses(),
+      tasks: await service.loadTasks(),
+      reminders: await service.loadReminders(),
+    );
+    backend.isOffline = true;
+
+    await tester.pumpWidget(MaterialApp(
+      home: HomeScreen(client: client),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Sin conexión · cambios locales'), findsOneWidget);
+    await tester.tap(find.text('2º DAM'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tareas').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Tarea guardada'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Marcar como completada'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Historial'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Reabrir tarea'), findsOneWidget);
+    expect(find.text('Sin conexión · cambios locales'), findsOneWidget);
+  });
+
+  testWidgets('asks which version to keep when offline changes conflict',
+      (tester) async {
+    final backend = MemorySupabase();
+    final client = await backend.clientFor(
+      uid: 'offline-conflict-student',
+      email: 'offline@example.com',
+    );
+    final service = TaskService(client);
+    final taskId = await service.saveTask(
+      day: 'Lunes',
+      subject: 'IP2',
+      message: 'Versión inicial',
+      color: '#2787A0',
+      weekStart: mondayOf(DateTime.now()),
+      isExam: false,
+    );
+    backend.isOffline = true;
+    await service.saveTask(
+      id: taskId,
+      day: 'Lunes',
+      subject: 'IP2',
+      message: 'Cambio local',
+      color: '#2787A0',
+      weekStart: mondayOf(DateTime.now()),
+      isExam: false,
+    );
+    backend.isOffline = false;
+    backend.update(
+      'tasks',
+      id: taskId,
+      values: {'message': 'Cambio en servidor'},
+    );
+
+    await tester.pumpWidget(MaterialApp(
+      home: HomeScreen(client: client),
+    ));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.text('Cambios sin conexión en conflicto'), findsOneWidget);
+    expect(find.text('Usar versión del servidor'), findsOneWidget);
+    expect(find.text('Mantener mis cambios'), findsOneWidget);
+    await tester.tap(find.text('Usar versión del servidor'));
+    await tester.pumpAndSettle();
+    expect(find.text('Cambios sin conexión en conflicto'), findsNothing);
+    expect(
+        find.textContaining('cambios pendientes de sincronizar'), findsNothing);
   });
 
   testWidgets('shows the saved timetable read-only after signing out',

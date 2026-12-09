@@ -35,7 +35,7 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   late final TaskService _service = TaskService(widget.client);
   final GoogleCalendarService _calendarService = GoogleCalendarService();
   late User? _user = widget.client.auth.currentUser;
@@ -51,6 +51,9 @@ class _HomeScreenState extends State<HomeScreen> {
   final Set<String> _addingMemberItems = {};
   final Set<String> _addedMemberItems = {};
   bool _loadingData = false;
+  bool _reloadDataWhenFinished = false;
+  bool _offlineMode = false;
+  int _pendingOfflineChanges = 0;
   bool _loadingClassMembers = false;
   bool _loadingMemberItems = false;
   bool _calendarBusy = false;
@@ -91,8 +94,10 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _authSubscription = widget.client.auth.onAuthStateChange.listen((event) {
       final user = event.session?.user;
+      final previousUserId = _user?.id;
       if (event.event == AuthChangeEvent.passwordRecovery &&
           !_showingPasswordRecovery) {
         _showingPasswordRecovery = true;
@@ -109,12 +114,22 @@ class _HomeScreenState extends State<HomeScreen> {
           _selectedClassId = null;
           _tasks = [];
           _reminders = [];
+          _offlineMode = false;
+          _pendingOfflineChanges = 0;
           _showOfflineSchedule = _offlineSchedule != null;
         });
         if (_offlineSchedule == null) unawaited(_loadOfflineSchedule());
       } else {
         setState(() {
           _showOfflineSchedule = false;
+          if (previousUserId != user.id) {
+            _classes = [];
+            _selectedClassId = null;
+            _tasks = [];
+            _reminders = [];
+            _offlineMode = false;
+            _pendingOfflineChanges = 0;
+          }
           if (_offlineScheduleOwnerId != null &&
               _offlineScheduleOwnerId != user.id) {
             _offlineSchedule = null;
@@ -140,6 +155,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _authSubscription?.cancel();
     if (widget.themeController == null) _fallbackThemeController.dispose();
     super.dispose();
@@ -148,18 +164,35 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _loadData() async {
     final user = _user;
     if (!mounted || user == null) return;
+    if (_loadingData) {
+      _reloadDataWhenFinished = true;
+      return;
+    }
     setState(() => _loadingData = true);
     try {
+      final conflicts = await _service.syncPendingChanges();
       final results = await Future.wait([
         _service.loadClasses(),
         _service.loadTasks(),
         _service.loadReminders(),
       ]);
       if (!mounted || _user?.id != user.id) return;
+      await _service.cacheUserData(
+        classes: results[0] as List<ScheduleClass>,
+        tasks: results[1] as List<TaskItem>,
+        reminders: results[2] as List<ReminderItem>,
+      );
+      final cached = await _service.loadOfflineData();
+      if (cached == null) {
+        throw StateError(
+            'No se pudieron guardar los datos en este dispositivo.');
+      }
       setState(() {
-        _classes = results[0] as List<ScheduleClass>;
-        _tasks = results[1] as List<TaskItem>;
-        _reminders = results[2] as List<ReminderItem>;
+        _classes = cached.classes;
+        _tasks = cached.tasks;
+        _reminders = cached.reminders;
+        _offlineMode = false;
+        _pendingOfflineChanges = cached.pendingMutationCount;
         if (_selectedClassId != null &&
             !_classes.any((item) => item.id == _selectedClassId)) {
           _selectedClassId = null;
@@ -175,11 +208,133 @@ class _HomeScreenState extends State<HomeScreen> {
       if (selectedSchedule != null) {
         await _saveOfflineSchedule(selectedSchedule, user.id);
       }
+      if (conflicts.isNotEmpty) {
+        await _resolveOfflineConflicts(conflicts);
+      }
     } catch (error) {
-      _showMessage('No se pudieron cargar tus datos: $error');
+      if (!mounted || _user?.id != user.id) return;
+      if (_service.isNetworkError(error)) {
+        try {
+          final cached = await _service.loadOfflineData();
+          if (cached != null) {
+            final wasOffline = _offlineMode;
+            setState(() {
+              _classes = cached.classes;
+              _tasks = cached.tasks;
+              _reminders = cached.reminders;
+              _offlineMode = true;
+              _pendingOfflineChanges = cached.pendingMutationCount;
+            });
+            if (!wasOffline) {
+              _showMessage(
+                'Sin conexión. Se muestran los datos guardados en este dispositivo.',
+              );
+            }
+          } else {
+            _showMessage(
+              'No se pudieron cargar tus datos y todavía no hay una copia local: $error',
+            );
+          }
+        } catch (cacheError) {
+          _showMessage('No se pudieron leer tus datos guardados: $cacheError');
+        }
+      } else {
+        _showMessage('No se pudieron cargar tus datos: $error');
+      }
     } finally {
-      if (mounted) setState(() => _loadingData = false);
+      if (mounted) {
+        setState(() => _loadingData = false);
+        if (_reloadDataWhenFinished) {
+          _reloadDataWhenFinished = false;
+          unawaited(_loadData());
+        }
+      }
     }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed &&
+        _user != null &&
+        (_offlineMode || _pendingOfflineChanges > 0)) {
+      unawaited(_loadData());
+    }
+  }
+
+  Future<void> _resolveOfflineConflicts(
+    List<OfflineSyncConflict> conflicts,
+  ) async {
+    for (final conflict in conflicts) {
+      var currentConflict = conflict;
+      while (mounted) {
+        if (!mounted) return;
+        final localSummary = _offlineRowSummary(
+          currentConflict.mutation.local,
+          deletedLabel: 'Eliminado en este dispositivo',
+        );
+        final serverSummary = _offlineRowSummary(
+          currentConflict.serverRow,
+          deletedLabel: 'Eliminado en el servidor',
+        );
+        final keepLocal = await showDialog<bool>(
+          context: context,
+          builder: (dialogContext) => AlertDialog(
+            title: const Text('Cambios sin conexión en conflicto'),
+            content: Text(
+              'Este elemento se modificó tanto en este dispositivo como en el servidor.\n\nEn este dispositivo: $localSummary\n\nEn el servidor: $serverSummary',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: const Text('Decidir más tarde'),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext, false),
+                child: const Text('Usar versión del servidor'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(dialogContext, true),
+                child: const Text('Mantener mis cambios'),
+              ),
+            ],
+          ),
+        );
+        if (!mounted || keepLocal == null) return;
+        try {
+          final changedConflict = await _service.resolveOfflineConflict(
+            currentConflict,
+            keepLocal: keepLocal,
+          );
+          if (changedConflict != null) {
+            currentConflict = changedConflict;
+            continue;
+          }
+          final cached = await _service.loadOfflineData();
+          if (cached != null) {
+            setState(() {
+              _classes = cached.classes;
+              _tasks = cached.tasks;
+              _reminders = cached.reminders;
+              _pendingOfflineChanges = cached.pendingMutationCount;
+            });
+          }
+          break;
+        } catch (error) {
+          _showMessage('No se pudo resolver el conflicto: $error');
+          return;
+        }
+      }
+    }
+  }
+
+  String _offlineRowSummary(
+    Map<String, dynamic>? row, {
+    required String deletedLabel,
+  }) {
+    if (row == null) return deletedLabel;
+    final subject = row['subject'] as String? ?? 'Elemento';
+    final message = row['message'] as String? ?? '';
+    return message.isEmpty ? subject : '$subject: $message';
   }
 
   Future<void> _saveOfflineSchedule(
@@ -313,7 +468,14 @@ class _HomeScreenState extends State<HomeScreen> {
     try {
       await operation();
       await _loadData();
-      if (mounted) _showMessage('Cambios guardados.');
+      if (!mounted) return;
+      if (_pendingOfflineChanges > 0) {
+        _showMessage(
+          'Guardado en este dispositivo; quedan cambios por sincronizar.',
+        );
+      } else {
+        _showMessage('Cambios guardados.');
+      }
     } catch (error) {
       _showMessage('No se pudo guardar el cambio: $error');
     }
@@ -717,9 +879,12 @@ class _HomeScreenState extends State<HomeScreen> {
         scheduleId: task?.scheduleId ?? classItem?.id,
       );
     });
-    if (savedTaskId != null && _calendarService.isConnected) {
+    final savedId = savedTaskId;
+    if (savedId != null &&
+        _calendarService.isConnected &&
+        !await _service.hasPendingOfflineMutation('tasks', savedId)) {
       try {
-        final savedTask = _tasks.firstWhere((item) => item.id == savedTaskId);
+        final savedTask = _tasks.firstWhere((item) => item.id == savedId);
         await _calendarService.syncTask(savedTask, update: task != null);
       } catch (error) {
         _showMessage(
@@ -920,10 +1085,11 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _deleteTask(TaskItem task) async {
     if (!await _confirmDelete('¿Eliminar esta tarea?')) return;
     await _perform(() async {
-      if (_calendarService.isConnected) {
+      await _service.deleteTask(task.id);
+      if (_calendarService.isConnected &&
+          !await _service.hasPendingOfflineMutation('tasks', task.id)) {
         await _calendarService.deleteTask(task.id);
       }
-      await _service.deleteTask(task.id);
     });
   }
 
@@ -1020,21 +1186,25 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
                   ),
                   Text(
-                    activeClass == null
-                        ? _showOfflineSchedule
-                            ? 'Horario guardado · Solo lectura'
-                            : _homeTab == 0
-                                ? 'Mis clases'
-                                : 'Calendario'
-                        : _showStandaloneCalendar
-                            ? 'Calendario'
-                            : _showClassMembers || _tab == 3
-                                ? 'Usuarios de la clase'
-                                : !activeClass.hasSchedule
-                                    ? 'Configura tu horario'
-                                    : isDesktop
-                                        ? 'Horario · Tareas · Recordatorios'
-                                        : titles[_tab],
+                    _user != null && _offlineMode
+                        ? 'Sin conexión · cambios locales'
+                        : _pendingOfflineChanges > 0
+                            ? '$_pendingOfflineChanges ${_pendingOfflineChanges == 1 ? 'cambio pendiente' : 'cambios pendientes'} de sincronizar'
+                            : activeClass == null
+                                ? _showOfflineSchedule
+                                    ? 'Horario guardado · Solo lectura'
+                                    : _homeTab == 0
+                                        ? 'Mis clases'
+                                        : 'Calendario'
+                                : _showStandaloneCalendar
+                                    ? 'Calendario'
+                                    : _showClassMembers || _tab == 3
+                                        ? 'Usuarios de la clase'
+                                        : !activeClass.hasSchedule
+                                            ? 'Configura tu horario'
+                                            : isDesktop
+                                                ? 'Horario · Tareas · Recordatorios'
+                                                : titles[_tab],
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.labelSmall?.copyWith(
@@ -1053,17 +1223,26 @@ class _HomeScreenState extends State<HomeScreen> {
               onPressed: () => setState(() => _showStandaloneCalendar = true),
               icon: const Icon(Icons.calendar_month_outlined),
             ),
-          if (activeClass != null && isDesktop && !_showStandaloneCalendar)
+          if (activeClass != null &&
+              isDesktop &&
+              !_showStandaloneCalendar &&
+              !_offlineMode)
             IconButton(
               tooltip: 'Usuarios de la clase',
               onPressed: _openClassMembers,
               icon: const Icon(Icons.groups_outlined),
             ),
-          if (activeClass != null && !_showStandaloneCalendar)
+          if (activeClass != null && !_showStandaloneCalendar && !_offlineMode)
             IconButton(
               tooltip: 'Editar nombre de la clase',
               onPressed: _editClassName,
               icon: const Icon(Icons.edit_outlined),
+            ),
+          if (_offlineMode || _pendingOfflineChanges > 0)
+            IconButton(
+              tooltip: 'Sincronizar cambios pendientes',
+              onPressed: _loadingData ? null : () => unawaited(_loadData()),
+              icon: const Icon(Icons.sync),
             ),
           if (_loadingData)
             const Padding(
@@ -1098,7 +1277,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       : IndexedStack(
                           index: _tab,
                           children: [
-                            _buildSchedule(),
+                            _buildSchedule(readOnly: _offlineMode),
                             _buildTasks(),
                             _buildReminders(),
                             _buildClassMembers(),
@@ -1192,6 +1371,12 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildClassMembers() {
+    if (_offlineMode) {
+      return const _EmptyState(
+        icon: Icons.groups_outlined,
+        message: 'La lista de usuarios necesita conexión a internet.',
+      );
+    }
     final classItem = _selectedClass;
     final member =
         _classMembers.where((item) => item.id == _selectedMemberId).firstOrNull;
@@ -1875,12 +2060,12 @@ class _HomeScreenState extends State<HomeScreen> {
                       )
                     else ...[
                       FilledButton.icon(
-                        onPressed: _createClass,
+                        onPressed: _offlineMode ? null : _createClass,
                         icon: const Icon(Icons.add),
                         label: const Text('Crear clase'),
                       ),
                       OutlinedButton.icon(
-                        onPressed: _joinClass,
+                        onPressed: _offlineMode ? null : _joinClass,
                         icon: const Icon(Icons.search),
                         label: const Text('Buscar una clase'),
                       ),
@@ -2072,7 +2257,9 @@ class _HomeScreenState extends State<HomeScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Expanded(
-                flex: 48, child: _DesktopPanel(child: _buildWeeklySchedule())),
+                flex: 48,
+                child: _DesktopPanel(
+                    child: _buildWeeklySchedule(readOnly: _offlineMode))),
             const SizedBox(width: 12),
             Expanded(
                 flex: 26,
@@ -2959,7 +3146,8 @@ class _HomeScreenState extends State<HomeScreen> {
       setState(() => _draggingCalendarTaskId = null);
       await _loadData();
       if (!mounted) return;
-      if (_calendarService.isConnected) {
+      if (_calendarService.isConnected &&
+          !await _service.hasPendingOfflineMutation('tasks', task.id)) {
         final movedTask = TaskItem(
           id: task.id,
           day: day,
@@ -2970,6 +3158,7 @@ class _HomeScreenState extends State<HomeScreen> {
           isExam: task.isExam,
           completed: task.completed,
           scheduleId: task.scheduleId,
+          createdAt: task.createdAt,
         );
         try {
           await _calendarService.moveTask(movedTask);

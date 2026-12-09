@@ -106,4 +106,5 @@ Google Calendar es independiente del backend. La app solo solicita el permiso `c
 - Cada usuario mantiene su propio horario para las clases a las que pertenece.
 - Las tareas y exámenes se pueden editar, completar, reabrir desde el historial y sincronizar como eventos de día completo en Google Calendar.
 - Los recordatorios se pueden editar, completar y consultar en el historial.
+- Cuando hay conexión, clases, horarios, tareas y recordatorios se guardan también en el dispositivo. Sin conexión se pueden consultar los datos guardados y crear, editar, completar o borrar tareas y recordatorios; los cambios se sincronizan al volver a conectar. Si el mismo elemento cambió en el servidor, la app pregunta qué versión conservar. El horario se puede consultar sin conexión, pero su edición offline aún no está disponible. Los cambios offline no se exportan automáticamente a Google Calendar.
 - La selección del tema se guarda localmente en el dispositivo.

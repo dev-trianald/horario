@@ -38,7 +38,8 @@ La aplicación se publica como Flutter Web y Android desde el mismo código de `
 - `lib/screens/settings_screen.dart`: gestión de cuenta, conexión de Google Calendar y selección de colores del tema.
 - `lib/theme/app_theme.dart`: paletas disponibles, persistencia de la selección y configuración global de `ThemeData`.
 - `lib/screens/edit_sheets.dart`: hojas modales para clases, códigos de acceso, asignaturas, horarios, tareas, recordatorios y autenticación.
-- `lib/services/task_service.dart`: acceso a Supabase, clases compartidas, horarios, tareas y recordatorios.
+- `lib/services/task_service.dart`: acceso a Supabase, clases compartidas, horarios, tareas, recordatorios y sincronización de cambios pendientes.
+- `lib/services/offline_data_store.dart`: caché y cola de cambios offline por usuario, guardadas localmente.
 - `lib/services/app_update_service.dart`: consulta la última APK publicada, descarga, verifica y solicita su instalación en Android.
 - `lib/services/app_update_downloader_io.dart`: guarda la descarga en caché y verifica su SHA-256 sin cargar el APK completo en memoria.
 - `lib/services/google_calendar_service.dart`: autorización y sincronización de tareas como eventos de Google Calendar.
@@ -339,7 +340,7 @@ firebase deploy --only hosting --project horario-eba89
 ### Mejoras futuras solicitadas
 
 - [x] Dashboard de productividad: primera versión con tareas pendientes, vencimientos de los próximos siete días y porcentaje completado.
-- [ ] Modo offline real: permitir consultar y modificar tareas, recordatorios y horarios sin conexión, con sincronización posterior.
+- [ ] Modo offline real (primera fase completada): tareas y recordatorios se pueden consultar/modificar sin conexión y sus cambios se sincronizan con resolución interactiva de conflictos; la edición del horario y la sincronización offline con Google Calendar siguen pendientes.
 - [ ] Widgets y experiencia Android: mostrar la próxima clase o entrega y ofrecer accesos rápidos desde Android.
 - [ ] Recursos compartidos: compartir enlaces, PDFs y apuntes dentro de una clase.
 
@@ -359,6 +360,30 @@ firebase deploy --only hosting --project horario-eba89
 - Validación:
   - `flutter test test/home_screen_test.dart test/settings_screen_test.dart`: correcto.
   - `flutter test test/app_update_service_test.dart test/app_update_downloader_test.dart`: correcto.
+  - `flutter analyze`: sin diagnósticos.
+  - `flutter build apk --release`: correcto.
+  - `flutter build web --release --base-href /horario/`: correcto.
+
+#### 2026-12-09 - Primera fase del modo offline
+
+- Cambios:
+  - Se guarda una copia local de las clases, horarios, tareas y recordatorios, aislada por cuenta.
+  - Las tareas y los recordatorios se pueden crear, editar, completar y borrar sin conexión; los cambios pendientes se sincronizan al refrescar o volver a la app.
+  - Si el registro cambió también en el servidor, se pregunta si conservar la versión local o la del servidor.
+  - El horario queda disponible en lectura sin conexión; sus modificaciones offline, la información compartida de miembros y la sincronización offline con Google Calendar requieren una fase posterior.
+- Archivos principales:
+  - `README.md`
+  - `AGENT.md`
+  - `lib/models/task.dart`
+  - `lib/models/schedule_class.dart`
+  - `lib/services/offline_data_store.dart`
+  - `lib/services/task_service.dart`
+  - `lib/screens/home_screen.dart`
+  - `test/home_screen_test.dart`
+  - `test/task_service_test.dart`
+  - `test/support/memory_supabase.dart`
+- Validación:
+  - `flutter test test/task_service_test.dart test/home_screen_test.dart`: correcto (34 pruebas).
   - `flutter analyze`: sin diagnósticos.
   - `flutter build apk --release`: correcto.
   - `flutter build web --release --base-href /horario/`: correcto.

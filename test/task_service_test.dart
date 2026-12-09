@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:taskdam/data/schedule.dart';
 import 'package:taskdam/models/schedule_class.dart';
 import 'package:taskdam/services/task_service.dart';
@@ -6,6 +7,8 @@ import 'package:taskdam/services/task_service.dart';
 import 'support/memory_supabase.dart';
 
 void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
   test('schedule is complete only when all thirty cells are assigned', () {
     const subject = ClassSubject(
       id: 'subject-a',
@@ -363,6 +366,148 @@ void main() {
     await service.setReminderCompleted(reminders.single.id, true);
     reminders = await service.loadReminders();
     expect(reminders.single.completed, isTrue);
+  });
+
+  test('saves task and reminder edits locally and syncs them after reconnect',
+      () async {
+    final backend = MemorySupabase();
+    final client = await backend.clientFor(
+      uid: 'offline-student',
+      email: 'offline@example.com',
+    );
+    final service = TaskService(client);
+    final taskId = await service.saveTask(
+      day: 'Lunes',
+      subject: 'IP2',
+      message: 'Versión inicial',
+      color: '#2787A0',
+      weekStart: DateTime(2026, 12, 7),
+      isExam: false,
+    );
+    await service.loadTasks();
+    await service.loadReminders();
+
+    backend.isOffline = true;
+    await service.saveTask(
+      id: taskId,
+      day: 'Lunes',
+      subject: 'IP2',
+      message: 'Cambio local',
+      color: '#2787A0',
+      weekStart: DateTime(2026, 12, 7),
+      isExam: false,
+    );
+    await service.saveReminder(
+      subject: 'PSP',
+      message: 'Recordatorio local',
+    );
+    final beforeReminderCompletion = await service.loadOfflineData();
+    final reminderId = beforeReminderCompletion!.reminders.single.id;
+    await service.setReminderCompleted(reminderId, true);
+
+    final offlineData = await service.loadOfflineData();
+    expect(offlineData?.tasks.single.message, 'Cambio local');
+    expect(offlineData?.reminders.single.message, 'Recordatorio local');
+    expect(offlineData?.reminders.single.completed, isTrue);
+    expect(offlineData?.pendingMutationCount, 2);
+
+    backend.isOffline = false;
+    backend.update(
+      'tasks',
+      id: taskId,
+      values: {'message': 'Cambio desde otro dispositivo'},
+    );
+
+    final conflicts = await service.syncPendingChanges();
+    expect(conflicts, hasLength(1));
+    expect(conflicts.single.serverRow?['message'],
+        'Cambio desde otro dispositivo');
+    expect(await service.pendingOfflineMutationCount(), 1);
+
+    await service.resolveOfflineConflict(
+      conflicts.single,
+      keepLocal: false,
+    );
+    final resolvedData = await service.loadOfflineData();
+    expect(
+      resolvedData?.tasks.single.message,
+      'Cambio desde otro dispositivo',
+    );
+    expect(resolvedData?.pendingMutationCount, 0);
+    expect(
+      backend.row('reminders', id: reminderId)?['completed'],
+      isTrue,
+    );
+  });
+
+  test('can keep a local edit after resolving a server conflict', () async {
+    final backend = MemorySupabase();
+    final service = TaskService(await backend.clientFor(
+      uid: 'offline-student',
+      email: 'offline@example.com',
+    ));
+    final taskId = await service.saveTask(
+      day: 'Lunes',
+      subject: 'IP2',
+      message: 'Versión inicial',
+      color: '#2787A0',
+      weekStart: DateTime(2026, 12, 7),
+      isExam: false,
+    );
+
+    backend.isOffline = true;
+    await service.saveTask(
+      id: taskId,
+      day: 'Lunes',
+      subject: 'IP2',
+      message: 'Cambio local',
+      color: '#2787A0',
+      weekStart: DateTime(2026, 12, 7),
+      isExam: false,
+    );
+    backend.isOffline = false;
+    backend.update(
+      'tasks',
+      id: taskId,
+      values: {'message': 'Cambio desde otro dispositivo'},
+    );
+
+    final conflicts = await service.syncPendingChanges();
+    expect(conflicts, hasLength(1));
+    await service.resolveOfflineConflict(
+      conflicts.single,
+      keepLocal: true,
+    );
+
+    expect(backend.row('tasks', id: taskId)?['message'], 'Cambio local');
+    expect(await service.pendingOfflineMutationCount(), 0);
+  });
+
+  test('queues task deletion while offline and applies it after reconnect',
+      () async {
+    final backend = MemorySupabase();
+    final service = TaskService(await backend.clientFor(
+      uid: 'offline-delete-student',
+      email: 'offline@example.com',
+    ));
+    final taskId = await service.saveTask(
+      day: 'Lunes',
+      subject: 'IP2',
+      message: 'Eliminar sin conexión',
+      color: '#2787A0',
+      weekStart: DateTime(2026, 12, 7),
+      isExam: false,
+    );
+    backend.isOffline = true;
+
+    await service.deleteTask(taskId);
+
+    expect(await service.pendingOfflineMutationCount(), 1);
+    expect((await service.loadOfflineData())?.tasks, isEmpty);
+    backend.isOffline = false;
+    expect(await service.syncPendingChanges(), isEmpty);
+    expect(backend.row('tasks', id: taskId), isNull);
+    expect(await service.pendingOfflineMutationCount(), 0);
   });
 
   test('keeps task and reminder class links when edits omit a schedule id',

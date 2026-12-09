@@ -8,6 +8,7 @@ class MemorySupabase {
   final Map<String, List<Map<String, dynamic>>> _tables = {};
   final Map<String, String> _accessTokensByRefreshToken = {};
   int _nextId = 0;
+  bool isOffline = false;
 
   Future<SupabaseClient> clientFor({
     String? uid,
@@ -19,6 +20,9 @@ class MemorySupabase {
       'test-publishable-key',
       authOptions: const AuthClientOptions(autoRefreshToken: false),
       httpClient: MockClient((request) async {
+        if (isOffline) {
+          throw http.ClientException('Network unavailable');
+        }
         final response = await _handle(request);
         return http.Response.bytes(
           response.bodyBytes,
@@ -74,6 +78,15 @@ class MemorySupabase {
 
   void seed(String table, Map<String, dynamic> row) {
     _table(table).add(Map<String, dynamic>.from(row));
+  }
+
+  void update(
+    String table, {
+    required String id,
+    required Map<String, dynamic> values,
+  }) {
+    final row = _table(table).firstWhere((record) => record['id'] == id);
+    row.addAll(values);
   }
 
   void remove(

@@ -44,6 +44,7 @@ class TaskItem {
     required this.isExam,
     required this.completed,
     this.scheduleId,
+    this.createdAt,
   });
 
   final String id;
@@ -55,6 +56,7 @@ class TaskItem {
   final bool isExam;
   final bool completed;
   final String? scheduleId;
+  final DateTime? createdAt;
 
   factory TaskItem.fromMap(Map<String, dynamic> map) => TaskItem(
         id: map['id'] as String,
@@ -66,7 +68,25 @@ class TaskItem {
         isExam: map['is_exam'] as bool? ?? false,
         completed: map['completed'] as bool? ?? false,
         scheduleId: map['schedule_id'] as String?,
+        createdAt: switch (map['created_at']) {
+          final DateTime value => value,
+          final String value => DateTime.tryParse(value),
+          _ => null,
+        },
       );
+
+  Map<String, dynamic> toMap() => {
+        'id': id,
+        'day': day,
+        'subject': subject,
+        'message': message,
+        'color': color,
+        'week_start': dateKey(weekStart),
+        'is_exam': isExam,
+        'completed': completed,
+        'schedule_id': scheduleId,
+        'created_at': createdAt?.toIso8601String(),
+      };
 }
 
 class ReminderItem {
@@ -95,6 +115,14 @@ class ReminderItem {
           _ => null,
         },
       );
+
+  Map<String, dynamic> toMap() => {
+        'id': id,
+        'subject': subject,
+        'message': message,
+        'completed': completed,
+        'created_at': createdAt?.toIso8601String(),
+      };
 }
 
 List<ReminderItem> remindersByCreationDate(Iterable<ReminderItem> reminders) {
