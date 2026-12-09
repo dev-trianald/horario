@@ -10,6 +10,7 @@ import '../data/schedule.dart';
 import '../models/schedule_class.dart';
 import '../models/task.dart';
 import '../services/app_update_service.dart';
+import '../services/android_widget_service.dart';
 import '../services/google_calendar_service.dart';
 import '../services/task_service.dart';
 import '../theme/app_theme.dart';
@@ -37,6 +38,7 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   late final TaskService _service = TaskService(widget.client);
+  final AndroidWidgetService _androidWidgetService = AndroidWidgetService();
   final GoogleCalendarService _calendarService = GoogleCalendarService();
   late User? _user = widget.client.auth.currentUser;
   StreamSubscription<AuthState>? _authSubscription;
@@ -81,6 +83,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   String? _selectedClassId;
   String? _selectedMemberId;
   bool _editingSchedule = false;
+  String? _pendingWidgetShortcut;
 
   ScheduleClass? get _selectedClass {
     final id = _selectedClassId;
@@ -95,6 +98,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _androidWidgetService.setShortcutHandler(_handleAndroidWidgetShortcut);
     _authSubscription = widget.client.auth.onAuthStateChange.listen((event) {
       final user = event.session?.user;
       final previousUserId = _user?.id;
@@ -106,6 +110,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       if (!mounted) return;
       setState(() => _user = user);
       if (user == null) {
+        unawaited(_refreshAndroidWidget(
+          classes: const [],
+          tasks: const [],
+        ));
         _calendarService.pauseForSupabaseSignOut();
         setState(() {
           _showStandaloneCalendar = false;
@@ -120,6 +128,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         });
         if (_offlineSchedule == null) unawaited(_loadOfflineSchedule());
       } else {
+        if (previousUserId != user.id) {
+          unawaited(_refreshAndroidWidget(
+            classes: const [],
+            tasks: const [],
+          ));
+        }
         setState(() {
           _showOfflineSchedule = false;
           if (previousUserId != user.id) {
@@ -145,7 +159,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       unawaited(_loadData());
     } else {
       unawaited(_loadOfflineSchedule());
+      unawaited(_refreshAndroidWidget(
+        classes: const [],
+        tasks: const [],
+      ));
     }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(_consumeAndroidWidgetShortcut());
+    });
     if (widget.appUpdateService != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         unawaited(_checkForAppUpdate());
@@ -156,6 +177,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _androidWidgetService.clearShortcutHandler();
     _authSubscription?.cancel();
     if (widget.themeController == null) _fallbackThemeController.dispose();
     super.dispose();
@@ -202,6 +224,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           _calendarClassFilter = '__all__';
         }
       });
+      await _refreshAndroidWidget(
+        classes: cached.classes,
+        tasks: cached.tasks,
+      );
       final selectedSchedule = _classes
           .where((item) => item.id == _selectedClassId && item.hasSchedule)
           .firstOrNull;
@@ -225,6 +251,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               _offlineMode = true;
               _pendingOfflineChanges = cached.pendingMutationCount;
             });
+            await _refreshAndroidWidget(
+              classes: cached.classes,
+              tasks: cached.tasks,
+            );
             if (!wasOffline) {
               _showMessage(
                 'Sin conexión. Se muestran los datos guardados en este dispositivo.',
@@ -244,12 +274,71 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     } finally {
       if (mounted) {
         setState(() => _loadingData = false);
+        final shortcut = _pendingWidgetShortcut;
+        if (shortcut != null) {
+          _pendingWidgetShortcut = null;
+          unawaited(_handleAndroidWidgetShortcut(shortcut));
+        }
         if (_reloadDataWhenFinished) {
           _reloadDataWhenFinished = false;
           unawaited(_loadData());
         }
       }
     }
+  }
+
+  Future<void> _refreshAndroidWidget({
+    List<ScheduleClass>? classes,
+    List<TaskItem>? tasks,
+  }) async {
+    try {
+      await _androidWidgetService.update(
+        classes: classes ?? _classes,
+        tasks: tasks ?? _tasks,
+      );
+    } catch (error) {
+      _showMessage('No se pudo actualizar el widget de Android: $error');
+    }
+  }
+
+  Future<void> _consumeAndroidWidgetShortcut() async {
+    try {
+      final action = await _androidWidgetService.consumeShortcut();
+      if (action != null) await _handleAndroidWidgetShortcut(action);
+    } catch (error) {
+      _showMessage('No se pudo abrir el acceso del widget: $error');
+    }
+  }
+
+  Future<void> _handleAndroidWidgetShortcut(String action) async {
+    if (!mounted) return;
+    if (action != 'schedule' && action != 'tasks') {
+      throw ArgumentError.value(
+          action, 'action', 'Acceso de widget desconocido');
+    }
+    if (_loadingData) {
+      _pendingWidgetShortcut = action;
+      return;
+    }
+
+    final classItem = _classes.where((item) => item.hasSchedule).firstOrNull ??
+        _classes.firstOrNull;
+    if (classItem == null &&
+        action == 'schedule' &&
+        _offlineSchedule != null &&
+        _user == null) {
+      setState(() => _showOfflineSchedule = true);
+      return;
+    }
+    setState(() {
+      _showOfflineSchedule = false;
+      _showStandaloneCalendar = false;
+      _showClassMembers = false;
+      _selectedMemberId = null;
+      _selectedClassId = classItem?.id;
+      _homeTab = 0;
+      _tab = action == 'tasks' ? 1 : 0;
+    });
   }
 
   @override
@@ -317,6 +406,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               _reminders = cached.reminders;
               _pendingOfflineChanges = cached.pendingMutationCount;
             });
+            await _refreshAndroidWidget(
+              classes: cached.classes,
+              tasks: cached.tasks,
+            );
           }
           break;
         } catch (error) {

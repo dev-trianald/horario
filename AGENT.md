@@ -341,7 +341,7 @@ firebase deploy --only hosting --project horario-eba89
 
 - [x] Dashboard de productividad: primera versión con tareas pendientes, vencimientos de los próximos siete días y porcentaje completado.
 - [ ] Modo offline real (primera fase completada): tareas y recordatorios se pueden consultar/modificar sin conexión y sus cambios se sincronizan con resolución interactiva de conflictos; la edición del horario y la sincronización offline con Google Calendar siguen pendientes.
-- [ ] Widgets y experiencia Android: mostrar la próxima clase o entrega y ofrecer accesos rápidos desde Android.
+- [x] Widgets y experiencia Android: widget nativo de Android con la próxima clase o entrega/examen y accesos directos a Horario y Tareas.
 - [ ] Recursos compartidos: compartir enlaces, PDFs y apuntes dentro de una clase.
 
 #### 2026-12-09 - Dashboard y comprobación de actualizaciones
@@ -384,6 +384,28 @@ firebase deploy --only hosting --project horario-eba89
   - `test/support/memory_supabase.dart`
 - Validación:
   - `flutter test test/task_service_test.dart test/home_screen_test.dart`: correcto (34 pruebas).
+  - `flutter analyze`: sin diagnósticos.
+  - `flutter build apk --release`: correcto.
+  - `flutter build web --release --base-href /horario/`: correcto.
+
+#### 2026-12-09 - Widget y accesos rápidos Android
+
+- Cambios:
+  - Se añadió un widget de pantalla de inicio que muestra la siguiente clase o entrega/examen pendiente y su fecha/hora.
+  - Los accesos «Horario» y «Tareas» abren la sección correspondiente de la clase disponible.
+  - El widget se refresca tras cargar datos online/offline y periódicamente mediante Android; sus datos se limpian al cerrar sesión o cambiar de cuenta.
+- Archivos principales:
+  - `README.md`
+  - `AGENT.md`
+  - `android/app/src/main/AndroidManifest.xml`
+  - `android/app/src/main/kotlin/com/example/taskdam/MainActivity.kt`
+  - `android/app/src/main/kotlin/com/example/taskdam/TaskdamWidgetProvider.kt`
+  - `android/app/src/main/res/layout/taskdam_widget.xml`
+  - `lib/services/android_widget_service.dart`
+  - `lib/screens/home_screen.dart`
+  - `test/android_widget_service_test.dart`
+- Validación:
+  - `flutter test test/android_widget_service_test.dart test/home_screen_test.dart`: correcto (22 pruebas).
   - `flutter analyze`: sin diagnósticos.
   - `flutter build apk --release`: correcto.
   - `flutter build web --release --base-href /horario/`: correcto.

@@ -20,8 +20,11 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const packageInfoChannel =
       MethodChannel('dev.fluttercommunity.plus/package_info');
+  const widgetChannel = MethodChannel('taskdam/android_widget');
   setUp(() {
     SharedPreferences.setMockInitialValues({});
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(widgetChannel, (_) async => null);
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
             packageInfoChannel,

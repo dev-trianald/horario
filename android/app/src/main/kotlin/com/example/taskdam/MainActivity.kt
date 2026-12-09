@@ -14,6 +14,8 @@ import java.io.File
 class MainActivity : FlutterActivity() {
     private var pendingInstallFile: File? = null
     private var waitingForInstallPermission = false
+    private var pendingWidgetAction: String? = null
+    private var widgetChannel: MethodChannel? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -80,6 +82,56 @@ class MainActivity : FlutterActivity() {
             } catch (error: Exception) {
                 result.error("installer_failed", error.message, null)
             }
+        }
+
+        pendingWidgetAction = intent.getStringExtra(TaskdamWidgetProvider.ACTION_EXTRA)
+        widgetChannel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "taskdam/android_widget"
+        ).also { channel ->
+            channel.setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "refresh" -> {
+                        TaskdamWidgetProvider.refreshAll(this)
+                        result.success(null)
+                    }
+                    "consumeShortcut" -> {
+                        val action = pendingWidgetAction
+                            ?: intent.getStringExtra(TaskdamWidgetProvider.ACTION_EXTRA)
+                        pendingWidgetAction = null
+                        intent.removeExtra(TaskdamWidgetProvider.ACTION_EXTRA)
+                        result.success(action)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val action = intent.getStringExtra(TaskdamWidgetProvider.ACTION_EXTRA)
+        if (action != null) {
+            pendingWidgetAction = action
+            widgetChannel?.invokeMethod(
+                "openShortcut",
+                action,
+                object : MethodChannel.Result {
+                    override fun success(result: Any?) {
+                        if (pendingWidgetAction == action) pendingWidgetAction = null
+                        intent.removeExtra(TaskdamWidgetProvider.ACTION_EXTRA)
+                    }
+
+                    override fun error(
+                        errorCode: String,
+                        errorMessage: String?,
+                        errorDetails: Any?
+                    ) = Unit
+
+                    override fun notImplemented() = Unit
+                }
+            )
         }
     }
 
