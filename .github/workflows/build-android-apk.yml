@@ -44,11 +44,27 @@ jobs:
             echo "::error::Configure SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY and GOOGLE_WEB_CLIENT_ID repository variables."
             exit 1
           fi
-          flutter build apk --release \
-            --build-number "$TASKDAM_BUILD_NUMBER" \
-            --dart-define="SUPABASE_URL=$SUPABASE_URL" \
-            --dart-define="SUPABASE_PUBLISHABLE_KEY=$SUPABASE_PUBLISHABLE_KEY" \
-            --dart-define="GOOGLE_WEB_CLIENT_ID=$GOOGLE_WEB_CLIENT_ID"
+          build_log="$RUNNER_TEMP/flutter-build-apk.log"
+          for attempt in 1 2 3; do
+            if flutter build apk --release \
+              --build-number "$TASKDAM_BUILD_NUMBER" \
+              --dart-define="SUPABASE_URL=$SUPABASE_URL" \
+              --dart-define="SUPABASE_PUBLISHABLE_KEY=$SUPABASE_PUBLISHABLE_KEY" \
+              --dart-define="GOOGLE_WEB_CLIENT_ID=$GOOGLE_WEB_CLIENT_ID" \
+              2>&1 | tee "$build_log"; then
+              exit 0
+            fi
+            if ! grep -Eqi 'status code 429|HTTP 429|Too Many Requests' "$build_log"; then
+              exit 1
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "::error::Android build stopped after repeated Maven HTTP 429 responses."
+              exit 1
+            fi
+            delay=$((attempt * 30))
+            echo "::warning::Maven returned HTTP 429; retrying the Android build in ${delay}s."
+            sleep "$delay"
+          done
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEYSTORE_ALIAS: ${{ secrets.ANDROID_KEYSTORE_ALIAS }}
