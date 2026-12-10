@@ -445,6 +445,7 @@ firebase deploy --only hosting --project horario-eba89
   - `flutter test test/home_screen_test.dart --plain-name 'desktop creates a class and keeps the weekly dashboard'`: correcto.
   - `flutter analyze`: sin diagnósticos.
   - `flutter build web --release --base-href /`: correcto.
+  - `firebase deploy --only hosting --project horario-eba89`: correcto; el sitio desplegado responde HTTP 200.
 
 ### Plantilla
 
