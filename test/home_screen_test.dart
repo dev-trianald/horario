@@ -120,7 +120,7 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('shows a productivity dashboard with task summary',
+  testWidgets('opens detailed productivity statistics from the compact card',
       (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(390, 844);
@@ -144,18 +144,41 @@ void main() {
       weekStart: mondayOf(today),
       isExam: true,
     );
+    await service.saveTask(
+      day: calendarWeekdays[today.weekday - 1],
+      subject: 'Historia',
+      message: 'Preparar la semana siguiente',
+      color: '#2787A0',
+      weekStart: mondayOf(today.add(const Duration(days: 7))),
+      isExam: false,
+    );
 
     await tester.pumpWidget(MaterialApp(
       home: HomeScreen(client: client),
     ));
     await tester.pumpAndSettle();
 
-    expect(find.text('Dashboard de productividad'), findsOneWidget);
-    expect(find.text('Pendientes'), findsOneWidget);
-    expect(find.text('Próximos 7 días'), findsOneWidget);
-    expect(find.text('Completadas'), findsOneWidget);
+    expect(find.text('Tu productividad'), findsOneWidget);
     expect(
-        find.textContaining('Siguiente: Examen · Matemáticas'), findsOneWidget);
+      find.text('2 pendientes · 1 próximos 7 días'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Tu productividad'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Estadísticas'), findsOneWidget);
+    expect(find.text('Tu progreso'), findsOneWidget);
+    expect(find.text('Progreso total'), findsOneWidget);
+    expect(find.text('Estado de las tareas'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Tareas por día · próximos 7 días'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Tareas por día · próximos 7 días'), findsOneWidget);
+    await tester.tap(find.byTooltip('Volver al inicio'));
+    await tester.pumpAndSettle();
+    expect(find.text('Tu productividad'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
@@ -374,10 +397,7 @@ void main() {
     expect(find.text('Mis clases'), findsNWidgets(3));
     await _createClassAndSchedule(tester);
 
-    expect(find.text('Dashboard de productividad'), findsOneWidget);
-    expect(find.text('Pendientes'), findsWidgets);
-    expect(find.text('Próximos 7 días'), findsOneWidget);
-    expect(find.text('Completadas'), findsOneWidget);
+    expect(find.text('Tu productividad'), findsOneWidget);
     expect(find.text('Por recordar'), findsOneWidget);
     expect(find.byType(NavigationBar), findsNothing);
     expect(find.text('Crear asignatura'), findsOneWidget);

@@ -65,6 +65,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   bool _showReminderHistory = false;
   bool _showClassMembers = false;
   bool _showStandaloneCalendar = false;
+  bool _showProductivityStatistics = false;
   bool _showOfflineSchedule = false;
   int _homeTab = 0;
   int _tab = 0;
@@ -117,6 +118,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         _calendarService.pauseForSupabaseSignOut();
         setState(() {
           _showStandaloneCalendar = false;
+          _showProductivityStatistics = false;
           _showClassMembers = false;
           _classes = [];
           _selectedClassId = null;
@@ -137,6 +139,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         setState(() {
           _showOfflineSchedule = false;
           if (previousUserId != user.id) {
+            _showProductivityStatistics = false;
             _classes = [];
             _selectedClassId = null;
             _tasks = [];
@@ -1229,34 +1232,42 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final activeClass = _selectedClass;
     return Scaffold(
       appBar: AppBar(
-        leading: _showOfflineSchedule
+        leading: _showProductivityStatistics
             ? IconButton(
                 tooltip: 'Volver al inicio',
-                onPressed: () => setState(() => _showOfflineSchedule = false),
+                onPressed: () =>
+                    setState(() => _showProductivityStatistics = false),
                 icon: const Icon(Icons.arrow_back),
               )
-            : activeClass == null
-                ? null
-                : IconButton(
-                    tooltip: _showStandaloneCalendar || _showClassMembers
-                        ? 'Volver a la clase'
-                        : 'Volver a mis clases',
-                    onPressed: () => setState(() {
-                      if (_showStandaloneCalendar) {
-                        _showStandaloneCalendar = false;
-                      } else if (_showClassMembers) {
-                        _showClassMembers = false;
-                        _selectedMemberId = null;
-                        _tab = 0;
-                      } else {
-                        _selectedClassId = null;
-                        _editingSchedule = false;
-                        _homeTab = 0;
-                        _tab = 0;
-                      }
-                    }),
+            : _showOfflineSchedule
+                ? IconButton(
+                    tooltip: 'Volver al inicio',
+                    onPressed: () =>
+                        setState(() => _showOfflineSchedule = false),
                     icon: const Icon(Icons.arrow_back),
-                  ),
+                  )
+                : activeClass == null
+                    ? null
+                    : IconButton(
+                        tooltip: _showStandaloneCalendar || _showClassMembers
+                            ? 'Volver a la clase'
+                            : 'Volver a mis clases',
+                        onPressed: () => setState(() {
+                          if (_showStandaloneCalendar) {
+                            _showStandaloneCalendar = false;
+                          } else if (_showClassMembers) {
+                            _showClassMembers = false;
+                            _selectedMemberId = null;
+                            _tab = 0;
+                          } else {
+                            _selectedClassId = null;
+                            _editingSchedule = false;
+                            _homeTab = 0;
+                            _tab = 0;
+                          }
+                        }),
+                        icon: const Icon(Icons.arrow_back),
+                      ),
         title: Row(
           children: [
             const _TaskDamLogo(size: 38),
@@ -1267,11 +1278,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    _showOfflineSchedule && _offlineSchedule != null
-                        ? _offlineSchedule!.name
-                        : activeClass == null || _showStandaloneCalendar
-                            ? 'TaskDAM'
-                            : activeClass.name,
+                    _showProductivityStatistics
+                        ? 'Estadísticas'
+                        : _showOfflineSchedule && _offlineSchedule != null
+                            ? _offlineSchedule!.name
+                            : activeClass == null || _showStandaloneCalendar
+                                ? 'TaskDAM'
+                                : activeClass.name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(
@@ -1279,25 +1292,27 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         ),
                   ),
                   Text(
-                    _user != null && _offlineMode
-                        ? 'Sin conexión · cambios locales'
-                        : _pendingOfflineChanges > 0
-                            ? '$_pendingOfflineChanges ${_pendingOfflineChanges == 1 ? 'cambio pendiente' : 'cambios pendientes'} de sincronizar'
-                            : activeClass == null
-                                ? _showOfflineSchedule
-                                    ? 'Horario guardado · Solo lectura'
-                                    : _homeTab == 0
-                                        ? 'Mis clases'
-                                        : 'Calendario'
-                                : _showStandaloneCalendar
-                                    ? 'Calendario'
-                                    : _showClassMembers || _tab == 3
-                                        ? 'Usuarios de la clase'
-                                        : !activeClass.hasSchedule
-                                            ? 'Configura tu horario'
-                                            : isDesktop
-                                                ? 'Horario · Tareas · Recordatorios'
-                                                : titles[_tab],
+                    _showProductivityStatistics
+                        ? 'Tu progreso académico'
+                        : _user != null && _offlineMode
+                            ? 'Sin conexión · cambios locales'
+                            : _pendingOfflineChanges > 0
+                                ? '$_pendingOfflineChanges ${_pendingOfflineChanges == 1 ? 'cambio pendiente' : 'cambios pendientes'} de sincronizar'
+                                : activeClass == null
+                                    ? _showOfflineSchedule
+                                        ? 'Horario guardado · Solo lectura'
+                                        : _homeTab == 0
+                                            ? 'Mis clases'
+                                            : 'Calendario'
+                                    : _showStandaloneCalendar
+                                        ? 'Calendario'
+                                        : _showClassMembers || _tab == 3
+                                            ? 'Usuarios de la clase'
+                                            : !activeClass.hasSchedule
+                                                ? 'Configura tu horario'
+                                                : isDesktop
+                                                    ? 'Horario · Tareas · Recordatorios'
+                                                    : titles[_tab],
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.labelSmall?.copyWith(
@@ -1310,13 +1325,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           ],
         ),
         actions: [
-          if (activeClass != null && !_showStandaloneCalendar)
+          if (!_showProductivityStatistics &&
+              activeClass != null &&
+              !_showStandaloneCalendar)
             IconButton(
               tooltip: 'Abrir calendario',
               onPressed: () => setState(() => _showStandaloneCalendar = true),
               icon: const Icon(Icons.calendar_month_outlined),
             ),
           if (activeClass != null &&
+              !_showProductivityStatistics &&
               isDesktop &&
               !_showStandaloneCalendar &&
               !_offlineMode)
@@ -1325,7 +1343,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               onPressed: _openClassMembers,
               icon: const Icon(Icons.groups_outlined),
             ),
-          if (activeClass != null && !_showStandaloneCalendar && !_offlineMode)
+          if (activeClass != null &&
+              !_showProductivityStatistics &&
+              !_showStandaloneCalendar &&
+              !_offlineMode)
             IconButton(
               tooltip: 'Editar nombre de la clase',
               onPressed: _editClassName,
@@ -1355,28 +1376,31 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           const SizedBox(width: 6),
         ],
       ),
-      body: _showOfflineSchedule
-          ? _buildOfflineSchedule()
-          : _showStandaloneCalendar
-              ? _buildCalendar()
-              : activeClass == null
-                  ? _homeTab == 0
-                      ? _buildClassHome()
-                      : _buildCalendar()
-                  : isDesktop
-                      ? _showClassMembers
-                          ? _buildClassMembers()
-                          : _buildDesktopDashboard()
-                      : IndexedStack(
-                          index: _tab,
-                          children: [
-                            _buildSchedule(readOnly: _offlineMode),
-                            _buildTasks(),
-                            _buildReminders(),
-                            _buildClassMembers(),
-                          ],
-                        ),
-      floatingActionButton: !_showStandaloneCalendar &&
+      body: _showProductivityStatistics
+          ? _buildProductivityStatistics()
+          : _showOfflineSchedule
+              ? _buildOfflineSchedule()
+              : _showStandaloneCalendar
+                  ? _buildCalendar()
+                  : activeClass == null
+                      ? _homeTab == 0
+                          ? _buildClassHome()
+                          : _buildCalendar()
+                      : isDesktop
+                          ? _showClassMembers
+                              ? _buildClassMembers()
+                              : _buildDesktopDashboard()
+                          : IndexedStack(
+                              index: _tab,
+                              children: [
+                                _buildSchedule(readOnly: _offlineMode),
+                                _buildTasks(),
+                                _buildReminders(),
+                                _buildClassMembers(),
+                              ],
+                            ),
+      floatingActionButton: !_showProductivityStatistics &&
+              !_showStandaloneCalendar &&
               activeClass != null &&
               activeClass.hasSchedule &&
               activeClass.subjects.isNotEmpty &&
@@ -1402,7 +1426,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   label: const Text('Añadir recordatorio'),
                 )
               : null,
-      bottomNavigationBar: _showOfflineSchedule
+      bottomNavigationBar: _showProductivityStatistics || _showOfflineSchedule
           ? null
           : activeClass == null
               ? NavigationBar(
@@ -2232,76 +2256,382 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         ),
       );
 
+  _ProductivityStats _productivityStats() =>
+      _ProductivityStats(_tasks, DateTime.now());
+
   Widget _buildProductivityDashboard() {
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final pendingTasks = _tasks.where((task) => !task.completed).toList();
-    final upcomingTasks = tasksByDateProximity(
-      pendingTasks.where((task) {
-        final dueDate = taskDueDate(task);
-        return !dueDate.isBefore(today) &&
-            !dueDate.isAfter(today.add(const Duration(days: 7)));
-      }),
-      referenceDate: today,
-    );
-    final completedCount = _tasks.where((task) => task.completed).length;
-    final progress =
-        _tasks.isEmpty ? 0 : (completedCount * 100 / _tasks.length).round();
-    final nextTask = upcomingTasks.firstOrNull;
+    final stats = _productivityStats();
+    final colors = Theme.of(context).colorScheme;
 
     return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => setState(() => _showProductivityStatistics = true),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          child: Row(
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: colors.primaryContainer,
+                  borderRadius: BorderRadius.circular(13),
+                ),
+                child: Icon(Icons.insights_outlined,
+                    color: colors.onPrimaryContainer),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'Tu productividad',
+                      style: Theme.of(context)
+                          .textTheme
+                          .titleSmall
+                          ?.copyWith(fontWeight: FontWeight.w800),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      '${stats.pendingCount} pendientes · ${stats.upcomingCount} próximos 7 días',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 10),
+              SizedBox.square(
+                dimension: 42,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    CircularProgressIndicator(
+                      value: stats.completionRate,
+                      strokeWidth: 4,
+                      backgroundColor: colors.surfaceContainerHighest,
+                    ),
+                    Text(
+                      '${stats.completionPercentage}%',
+                      style: Theme.of(context)
+                          .textTheme
+                          .labelSmall
+                          ?.copyWith(fontWeight: FontWeight.w800),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 4),
+              Icon(Icons.chevron_right, color: colors.onSurfaceVariant),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildProductivityStatistics() {
+    final stats = _productivityStats();
+    final colors = Theme.of(context).colorScheme;
+    final maxTasksInDay = stats.tasksByDay.values.fold<int>(
+      0,
+      (maximum, count) => count > maximum ? count : maximum,
+    );
+
+    return Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 1040),
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
           children: [
             Text(
-              'Dashboard de productividad',
+              'Tu progreso',
               style: Theme.of(context)
                   .textTheme
-                  .titleMedium
+                  .headlineSmall
                   ?.copyWith(fontWeight: FontWeight.w800),
             ),
-            const SizedBox(height: 14),
-            Row(
-              children: [
-                Expanded(
-                  child: _ProductivityMetric(
-                    label: 'Pendientes',
-                    value: '${pendingTasks.length}',
-                    icon: Icons.checklist,
+            const SizedBox(height: 4),
+            Text(
+              'Resumen de tareas y exámenes de todas tus clases.',
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: colors.onSurfaceVariant,
                   ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: _ProductivityMetric(
-                    label: 'Próximos 7 días',
-                    value: '${upcomingTasks.length}',
-                    icon: Icons.event_outlined,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: _ProductivityMetric(
-                    label: 'Completadas',
-                    value: '$progress%',
-                    icon: Icons.task_alt,
-                  ),
-                ),
-              ],
             ),
-            if (nextTask != null) ...[
-              const SizedBox(height: 12),
-              Text(
-                'Siguiente: ${nextTask.isExam ? 'Examen' : 'Tarea'} · ${nextTask.subject} · ${calendarWeekdays[taskDueDate(nextTask).weekday - 1]} ${DateFormat('dd/MM').format(taskDueDate(nextTask))}',
-                style: Theme.of(context).textTheme.bodyMedium,
+            const SizedBox(height: 18),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(18),
+                child: Row(
+                  children: [
+                    SizedBox.square(
+                      dimension: 82,
+                      child: Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          CircularProgressIndicator(
+                            value: stats.completionRate,
+                            strokeWidth: 8,
+                            backgroundColor: colors.surfaceContainerHighest,
+                          ),
+                          Text(
+                            '${stats.completionPercentage}%',
+                            style: Theme.of(context)
+                                .textTheme
+                                .titleMedium
+                                ?.copyWith(fontWeight: FontWeight.w800),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 18),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Progreso total',
+                            style: Theme.of(context)
+                                .textTheme
+                                .titleMedium
+                                ?.copyWith(fontWeight: FontWeight.w800),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            '${stats.completedCount} de ${stats.totalCount} tareas completadas',
+                            style: Theme.of(context)
+                                .textTheme
+                                .bodyMedium
+                                ?.copyWith(color: colors.onSurfaceVariant),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ],
+            ),
+            const SizedBox(height: 12),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final columns = constraints.maxWidth >= 760 ? 4 : 2;
+                final spacing = 10.0;
+                final itemWidth =
+                    (constraints.maxWidth - spacing * (columns - 1)) / columns;
+                return Wrap(
+                  spacing: spacing,
+                  runSpacing: spacing,
+                  children: [
+                    _statisticsMetric(
+                      width: itemWidth,
+                      label: 'Pendientes',
+                      value: '${stats.pendingCount}',
+                      icon: Icons.checklist,
+                    ),
+                    _statisticsMetric(
+                      width: itemWidth,
+                      label: 'Próximos 7 días',
+                      value: '${stats.upcomingCount}',
+                      icon: Icons.event_outlined,
+                    ),
+                    _statisticsMetric(
+                      width: itemWidth,
+                      label: 'Completadas',
+                      value: '${stats.completedCount}',
+                      icon: Icons.task_alt,
+                    ),
+                    _statisticsMetric(
+                      width: itemWidth,
+                      label: 'Exámenes próximos',
+                      value: '${stats.upcomingExamCount}',
+                      icon: Icons.school_outlined,
+                    ),
+                  ],
+                );
+              },
+            ),
+            const SizedBox(height: 12),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(18),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Estado de las tareas',
+                      style: Theme.of(context)
+                          .textTheme
+                          .titleMedium
+                          ?.copyWith(fontWeight: FontWeight.w800),
+                    ),
+                    const SizedBox(height: 14),
+                    if (stats.totalCount == 0)
+                      Text(
+                        'Cuando añadas tareas, aquí verás tu progreso.',
+                        style: Theme.of(context)
+                            .textTheme
+                            .bodyMedium
+                            ?.copyWith(color: colors.onSurfaceVariant),
+                      )
+                    else ...[
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: LinearProgressIndicator(
+                          value: stats.completionRate,
+                          minHeight: 12,
+                          backgroundColor: colors.surfaceContainerHighest,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _chartLegend(
+                              color: colors.primary,
+                              label: 'Completadas (${stats.completedCount})',
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: _chartLegend(
+                              color: colors.surfaceContainerHighest,
+                              label: 'Pendientes (${stats.pendingCount})',
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(18),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Tareas por día · próximos 7 días',
+                      style: Theme.of(context)
+                          .textTheme
+                          .titleMedium
+                          ?.copyWith(fontWeight: FontWeight.w800),
+                    ),
+                    const SizedBox(height: 14),
+                    for (final entry in stats.tasksByDay.entries) ...[
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 5),
+                        child: Row(
+                          children: [
+                            SizedBox(
+                              width: 74,
+                              child: Text(
+                                '${calendarWeekdays[entry.key.weekday - 1].substring(0, 3)} ${DateFormat('dd/MM').format(entry.key)}',
+                                style: Theme.of(context).textTheme.labelSmall,
+                              ),
+                            ),
+                            Expanded(
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(6),
+                                child: LinearProgressIndicator(
+                                  value: maxTasksInDay == 0
+                                      ? 0
+                                      : entry.value / maxTasksInDay,
+                                  minHeight: 10,
+                                  backgroundColor:
+                                      colors.surfaceContainerHighest,
+                                ),
+                              ),
+                            ),
+                            SizedBox(
+                              width: 30,
+                              child: Text(
+                                '${entry.value}',
+                                textAlign: TextAlign.end,
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .labelMedium
+                                    ?.copyWith(fontWeight: FontWeight.w700),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
           ],
         ),
       ),
     );
   }
+
+  Widget _statisticsMetric({
+    required double width,
+    required String label,
+    required String value,
+    required IconData icon,
+  }) {
+    final colors = Theme.of(context).colorScheme;
+    return SizedBox(
+      width: width,
+      child: Card(
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(icon, color: colors.primary, size: 20),
+              const SizedBox(height: 8),
+              Text(
+                value,
+                style: Theme.of(context)
+                    .textTheme
+                    .titleLarge
+                    ?.copyWith(fontWeight: FontWeight.w800),
+              ),
+              Text(
+                label,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _chartLegend({required Color color, required String label}) => Row(
+        children: [
+          Container(
+            width: 10,
+            height: 10,
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 7),
+          Expanded(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.labelMedium,
+            ),
+          ),
+        ],
+      );
 
   Widget _buildOfflineSchedule() {
     final schedule = _offlineSchedule;
@@ -4354,36 +4684,44 @@ class _ExamTag extends StatelessWidget {
       );
 }
 
-class _ProductivityMetric extends StatelessWidget {
-  const _ProductivityMetric({
-    required this.label,
-    required this.value,
-    required this.icon,
-  });
+class _ProductivityStats {
+  _ProductivityStats(Iterable<TaskItem> tasks, DateTime now)
+      : allTasks = tasks.toList(growable: false),
+        today = DateTime(now.year, now.month, now.day) {
+    pendingTasks = allTasks.where((task) => !task.completed).toList();
+    completedCount = allTasks.length - pendingTasks.length;
+    final lastDay = today.add(const Duration(days: 6));
+    upcomingTasks = tasksByDateProximity(
+      pendingTasks.where((task) {
+        final dueDate = taskDueDate(task);
+        return !dueDate.isBefore(today) && !dueDate.isAfter(lastDay);
+      }),
+      referenceDate: today,
+    );
+    tasksByDay = Map.unmodifiable({
+      for (var offset = 0; offset < 7; offset++)
+        today.add(Duration(days: offset)): upcomingTasks
+            .where((task) =>
+                taskDueDate(task) == today.add(Duration(days: offset)))
+            .length,
+    });
+  }
 
-  final String label;
-  final String value;
-  final IconData icon;
+  final List<TaskItem> allTasks;
+  final DateTime today;
+  late final List<TaskItem> pendingTasks;
+  late final List<TaskItem> upcomingTasks;
+  late final int completedCount;
+  late final Map<DateTime, int> tasksByDay;
 
-  @override
-  Widget build(BuildContext context) => Column(
-        children: [
-          Icon(icon, color: Theme.of(context).colorScheme.primary, size: 20),
-          const SizedBox(height: 4),
-          Text(
-            value,
-            style: Theme.of(context)
-                .textTheme
-                .titleMedium
-                ?.copyWith(fontWeight: FontWeight.w800),
-          ),
-          Text(
-            label,
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.labelSmall,
-          ),
-        ],
-      );
+  int get totalCount => allTasks.length;
+  int get pendingCount => pendingTasks.length;
+  int get upcomingCount => upcomingTasks.length;
+  int get upcomingExamCount =>
+      upcomingTasks.where((task) => task.isExam).length;
+  double get completionRate =>
+      totalCount == 0 ? 0 : completedCount / totalCount;
+  int get completionPercentage => (completionRate * 100).round();
 }
 
 class _EmptyState extends StatelessWidget {

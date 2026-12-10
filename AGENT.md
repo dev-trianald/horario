@@ -447,6 +447,21 @@ firebase deploy --only hosting --project horario-eba89
   - `flutter build web --release --base-href /`: correcto.
   - `firebase deploy --only hosting --project horario-eba89`: correcto; el sitio desplegado responde HTTP 200.
 
+#### 2026-12-10 - Vista detallada de estadísticas de productividad
+
+- Cambios:
+  - El resumen de productividad ahora es compacto e interactivo; abre una sección con progreso total, métricas, distribución de tareas y barras por día para los próximos siete días.
+  - El periodo de siete días incluye hoy y los seis días siguientes.
+- Archivos principales:
+  - `AGENT.md`
+  - `README.md`
+  - `lib/screens/home_screen.dart`
+  - `test/home_screen_test.dart`
+- Validación:
+  - `flutter test test/home_screen_test.dart`: correcto (20 pruebas).
+  - `flutter analyze`: sin diagnósticos.
+  - `flutter build web --release --base-href /`: correcto.
+
 ### Plantilla
 
 ```md
