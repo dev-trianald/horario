@@ -560,11 +560,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
   }
 
-  Future<void> _perform(Future<void> Function() operation) async {
+  Future<void> _perform(
+    Future<void> Function() operation, {
+    VoidCallback? onSuccess,
+  }) async {
     try {
       await operation();
       await _loadData();
       if (!mounted) return;
+      onSuccess?.call();
       if (_pendingOfflineChanges > 0) {
         _showMessage(
           'Guardado en este dispositivo; quedan cambios por sincronizar.',
@@ -3720,68 +3724,99 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   Future<void> _showCalendarDayTasks(
       DateTime date, List<TaskItem> tasks) async {
+    final dayTasks = List<TaskItem>.of(tasks);
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      builder: (context) => SafeArea(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxHeight: MediaQuery.sizeOf(context).height * 0.75,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    '${calendarWeekdays[date.weekday - 1]} · ${DateFormat('dd/MM/yyyy').format(date)}',
-                    style: Theme.of(context)
-                        .textTheme
-                        .titleLarge
-                        ?.copyWith(fontWeight: FontWeight.w800),
-                  ),
-                ),
-              ),
-              if (tasks.isEmpty)
+      builder: (context) => StatefulBuilder(
+        builder: (context, setSheetState) => SafeArea(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(context).height * 0.75,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
-                  child: Text(
-                    'No hay tareas para este día.',
-                    style: Theme.of(context).textTheme.bodyMedium,
-                  ),
-                )
-              else
-                Flexible(
-                  child: ListView.separated(
-                    shrinkWrap: true,
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
-                    itemCount: tasks.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 8),
-                    itemBuilder: (context, index) {
-                      final task = tasks[index];
-                      return _CalendarMonthTask(
-                        task: task,
-                        onTap: () {
-                          Navigator.pop(context);
-                          _editTask(
-                            day: task.day,
-                            subject: task.subject,
-                            task: task,
-                          );
-                        },
-                        onDelete: () {
-                          Navigator.pop(context);
-                          unawaited(_deleteTask(task));
-                        },
-                        expanded: true,
-                      );
-                    },
+                  padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      '${calendarWeekdays[date.weekday - 1]} · ${DateFormat('dd/MM/yyyy').format(date)}',
+                      style: Theme.of(context)
+                          .textTheme
+                          .titleLarge
+                          ?.copyWith(fontWeight: FontWeight.w800),
+                    ),
                   ),
                 ),
-            ],
+                if (dayTasks.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+                    child: Text(
+                      'No hay tareas para este día.',
+                      style: Theme.of(context).textTheme.bodyMedium,
+                    ),
+                  )
+                else
+                  Flexible(
+                    child: ListView.separated(
+                      shrinkWrap: true,
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+                      itemCount: dayTasks.length,
+                      separatorBuilder: (_, __) => const SizedBox(height: 8),
+                      itemBuilder: (context, index) {
+                        final task = dayTasks[index];
+                        return _CalendarMonthTask(
+                          task: task,
+                          onTap: () {
+                            Navigator.pop(context);
+                            _editTask(
+                              day: task.day,
+                              subject: task.subject,
+                              task: task,
+                            );
+                          },
+                          onToggle: (completed) => unawaited(
+                            _perform(
+                              () => _service.setTaskCompleted(
+                                task.id,
+                                completed,
+                              ),
+                              onSuccess: () {
+                                if (!context.mounted) return;
+                                final taskIndex = dayTasks.indexWhere(
+                                    (item) => item.id == task.id);
+                                if (taskIndex < 0) return;
+                                setSheetState(() {
+                                  dayTasks[taskIndex] = TaskItem(
+                                    id: task.id,
+                                    day: task.day,
+                                    subject: task.subject,
+                                    message: task.message,
+                                    color: task.color,
+                                    weekStart: task.weekStart,
+                                    isExam: task.isExam,
+                                    completed: completed,
+                                    scheduleId: task.scheduleId,
+                                    createdAt: task.createdAt,
+                                  );
+                                });
+                              },
+                            ),
+                          ),
+                          onDelete: () {
+                            Navigator.pop(context);
+                            unawaited(_deleteTask(task));
+                          },
+                          expanded: true,
+                        );
+                      },
+                    ),
+                  ),
+              ],
+            ),
           ),
         ),
       ),
@@ -4517,6 +4552,7 @@ class _CalendarMonthTask extends StatelessWidget {
     required this.onTap,
     this.expanded = false,
     this.onDelete,
+    this.onToggle,
     this.draggable = false,
     this.isDragging = false,
     this.onDragStarted,
@@ -4527,6 +4563,7 @@ class _CalendarMonthTask extends StatelessWidget {
   final VoidCallback onTap;
   final bool expanded;
   final VoidCallback? onDelete;
+  final ValueChanged<bool>? onToggle;
   final bool draggable;
   final bool isDragging;
   final VoidCallback? onDragStarted;
@@ -4546,20 +4583,35 @@ class _CalendarMonthTask extends StatelessWidget {
           ),
           title: Text(task.subject),
           subtitle: Text(task.message),
-          trailing: onDelete == null
+          trailing: onToggle == null && onDelete == null
               ? task.completed
                   ? const Icon(Icons.check_circle_outline)
                   : null
               : Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    if (task.completed) const Icon(Icons.check_circle_outline),
-                    IconButton(
-                      key: ValueKey('calendar-day-task-delete-${task.id}'),
-                      tooltip: 'Eliminar tarea',
-                      onPressed: onDelete,
-                      icon: const Icon(Icons.delete_outline),
-                    ),
+                    if (onToggle != null)
+                      IconButton(
+                        key: ValueKey(
+                            'calendar-day-task-toggle-${task.id}'),
+                        tooltip: task.completed
+                            ? 'Marcar como pendiente'
+                            : 'Marcar como completada',
+                        onPressed: () => onToggle!(!task.completed),
+                        color: task.completed
+                            ? Theme.of(context).colorScheme.primary
+                            : null,
+                        icon: Icon(task.completed
+                            ? Icons.check_circle
+                            : Icons.radio_button_unchecked),
+                      ),
+                    if (onDelete != null)
+                      IconButton(
+                        key: ValueKey('calendar-day-task-delete-${task.id}'),
+                        tooltip: 'Eliminar tarea',
+                        onPressed: onDelete,
+                        icon: const Icon(Icons.delete_outline),
+                      ),
                   ],
                 ),
           onTap: onTap,

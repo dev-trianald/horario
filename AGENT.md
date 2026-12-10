@@ -478,6 +478,19 @@ firebase deploy --only hosting --project horario-eba89
   - `flutter analyze`: sin diagnósticos.
   - `flutter build web --release --base-href /`: correcto con configuración pública del proyecto.
 
+#### 2026-12-10 - Completar tareas desde el calendario
+
+- Cambios:
+  - El detalle de tareas de un día ahora permite marcar cada tarea como completada o pendiente sin cerrar el panel.
+- Archivos principales:
+  - `AGENT.md`
+  - `README.md`
+  - `lib/screens/home_screen.dart`
+  - `test/home_screen_test.dart`
+- Validación:
+  - `flutter test test/home_screen_test.dart`: correcto (21 pruebas).
+  - `flutter analyze`: sin diagnósticos.
+
 ### Plantilla
 
 ```md

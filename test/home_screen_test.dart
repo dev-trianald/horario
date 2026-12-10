@@ -1086,6 +1086,24 @@ void main() {
     expect(find.text('Entregar práctica'), findsOneWidget);
     expect(find.text('Repasar ejercicios'), findsOneWidget);
     expect(find.text('Preparar exposición'), findsOneWidget);
+    final toggleTaskButton = find.byKey(
+      ValueKey('calendar-day-task-toggle-$initialTaskId'),
+    );
+    expect(toggleTaskButton, findsOneWidget);
+    await tester.tap(toggleTaskButton);
+    await tester.pumpAndSettle();
+    expect(backend.row('tasks', id: initialTaskId)?['completed'], isTrue);
+    expect(
+      tester.widget<IconButton>(toggleTaskButton).tooltip,
+      'Marcar como pendiente',
+    );
+    await tester.tap(toggleTaskButton);
+    await tester.pumpAndSettle();
+    expect(backend.row('tasks', id: initialTaskId)?['completed'], isFalse);
+    expect(
+      tester.widget<IconButton>(toggleTaskButton).tooltip,
+      'Marcar como completada',
+    );
     await tester.tap(find.text('Entregar práctica').first);
     await tester.pumpAndSettle();
     expect(find.text('Editar apunte'), findsOneWidget);
