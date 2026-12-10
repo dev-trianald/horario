@@ -4613,10 +4613,10 @@ class _CalendarMonthTask extends StatelessWidget {
                         onPressed: () => onToggle!(!task.completed),
                         color: task.completed
                             ? Theme.of(context).colorScheme.primary
-                            : null,
+                            : Theme.of(context).colorScheme.onSurfaceVariant,
                         icon: Icon(task.completed
                             ? Icons.task_alt
-                            : Icons.check_circle_outline),
+                            : Icons.check_box_outline_blank),
                       ),
                     if (onDelete != null)
                       IconButton(

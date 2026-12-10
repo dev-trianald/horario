@@ -506,7 +506,19 @@ firebase deploy --only hosting --project horario-eba89
 #### 2026-12-10 - Refinar iconos de estado de tareas en calendario
 
 - Cambios:
-  - El control usa un check circular para tareas pendientes y un icono de tarea completada cuando ya está marcada.
+  - El control usa un icono de casilla vacía para tareas pendientes y un icono de tarea completada cuando ya está marcada.
+- Archivos principales:
+  - `AGENT.md`
+  - `lib/screens/home_screen.dart`
+  - `test/home_screen_test.dart`
+- Validación:
+  - `flutter test test/home_screen_test.dart --plain-name 'calendar is a separate month view and saves weekend tasks'`: correcto.
+  - `flutter analyze`: sin diagnósticos.
+
+#### 2026-12-10 - Diferenciar los iconos de tareas pendientes y completadas
+
+- Cambios:
+  - Las tareas pendientes muestran una casilla vacía y las completadas un check de tarea; también se distinguen con colores.
 - Archivos principales:
   - `AGENT.md`
   - `lib/screens/home_screen.dart`

@@ -1105,7 +1105,7 @@ void main() {
           ),
         )
         .icon;
-    expect(toggleIcon(), Icons.check_circle_outline);
+    expect(toggleIcon(), Icons.check_box_outline_blank);
     await tester.tap(toggleTaskButton);
     await tester.pumpAndSettle();
     expect(backend.row('tasks', id: initialTaskId)?['completed'], isTrue);
@@ -1117,7 +1117,7 @@ void main() {
     await tester.tap(toggleTaskButton);
     await tester.pumpAndSettle();
     expect(backend.row('tasks', id: initialTaskId)?['completed'], isFalse);
-    expect(toggleIcon(), Icons.check_circle_outline);
+    expect(toggleIcon(), Icons.check_box_outline_blank);
     expect(
       tester.widget<IconButton>(toggleTaskButton).tooltip,
       'Marcar como completada',
