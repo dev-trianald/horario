@@ -2346,21 +2346,32 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   Widget _buildDesktopDashboard() => Padding(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+        child: Column(
           children: [
+            if (_user != null) ...[
+              _buildProductivityDashboard(),
+              const SizedBox(height: 12),
+            ],
             Expanded(
-                flex: 48,
-                child: _DesktopPanel(
-                    child: _buildWeeklySchedule(readOnly: _offlineMode))),
-            const SizedBox(width: 12),
-            Expanded(
-                flex: 26,
-                child: _DesktopPanel(child: _buildTasks(desktop: true))),
-            const SizedBox(width: 12),
-            Expanded(
-                flex: 26,
-                child: _DesktopPanel(child: _buildReminders(desktop: true))),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                      flex: 48,
+                      child: _DesktopPanel(
+                          child: _buildWeeklySchedule(readOnly: _offlineMode))),
+                  const SizedBox(width: 12),
+                  Expanded(
+                      flex: 26,
+                      child: _DesktopPanel(child: _buildTasks(desktop: true))),
+                  const SizedBox(width: 12),
+                  Expanded(
+                      flex: 26,
+                      child:
+                          _DesktopPanel(child: _buildReminders(desktop: true))),
+                ],
+              ),
+            ),
           ],
         ),
       );

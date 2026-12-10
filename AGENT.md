@@ -431,6 +431,21 @@ firebase deploy --only hosting --project horario-eba89
   - `flutter build apk --release`: correcto.
   - `flutter build web --release --base-href /horario/`: correcto.
 
+#### 2026-12-10 - Estadísticas en el dashboard web
+
+- Cambios:
+  - El panel de productividad con tareas pendientes, próximos siete días y porcentaje completado también aparece al abrir una clase en la vista web de escritorio.
+  - Se conserva el dashboard existente en «Mis clases» y en móvil.
+- Archivos principales:
+  - `README.md`
+  - `AGENT.md`
+  - `lib/screens/home_screen.dart`
+  - `test/home_screen_test.dart`
+- Validación:
+  - `flutter test test/home_screen_test.dart --plain-name 'desktop creates a class and keeps the weekly dashboard'`: correcto.
+  - `flutter analyze`: sin diagnósticos.
+  - `flutter build web --release --base-href /`: correcto.
+
 ### Plantilla
 
 ```md

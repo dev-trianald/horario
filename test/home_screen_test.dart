@@ -374,7 +374,10 @@ void main() {
     expect(find.text('Mis clases'), findsNWidgets(3));
     await _createClassAndSchedule(tester);
 
-    expect(find.text('Pendientes'), findsOneWidget);
+    expect(find.text('Dashboard de productividad'), findsOneWidget);
+    expect(find.text('Pendientes'), findsWidgets);
+    expect(find.text('Próximos 7 días'), findsOneWidget);
+    expect(find.text('Completadas'), findsOneWidget);
     expect(find.text('Por recordar'), findsOneWidget);
     expect(find.byType(NavigationBar), findsNothing);
     expect(find.text('Crear asignatura'), findsOneWidget);
@@ -823,7 +826,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(const ValueKey('calendar-month-grid')), findsNothing);
-    expect(find.text('Pendientes'), findsOneWidget);
+    expect(find.text('Pendientes'), findsWidgets);
     expect(find.byTooltip('Abrir calendario'), findsOneWidget);
   });
 
