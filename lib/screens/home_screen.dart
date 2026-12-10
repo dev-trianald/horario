@@ -2276,17 +2276,30 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           child: Row(
             children: [
               Container(
+                key: const ValueKey('productivity-dashboard-icon'),
                 width: 42,
                 height: 42,
+                alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [colors.primary, colors.tertiary],
-                  ),
+                  color: colors.primaryContainer,
                   borderRadius: BorderRadius.circular(13),
                 ),
-                child: Icon(Icons.insights, color: colors.onPrimary),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    for (final height in const [10.0, 17.0, 24.0])
+                      Container(
+                        width: 5,
+                        height: height,
+                        margin: const EdgeInsets.symmetric(horizontal: 2),
+                        decoration: BoxDecoration(
+                          color: colors.onPrimaryContainer,
+                          borderRadius: BorderRadius.circular(3),
+                        ),
+                      ),
+                  ],
+                ),
               ),
               const SizedBox(width: 12),
               Expanded(

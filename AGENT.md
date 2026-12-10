@@ -491,6 +491,18 @@ firebase deploy --only hosting --project horario-eba89
   - `flutter test test/home_screen_test.dart`: correcto (21 pruebas).
   - `flutter analyze`: sin diagnósticos.
 
+#### 2026-12-10 - Hacer visible el icono de productividad
+
+- Cambios:
+  - Se sustituyó el glifo del icono por barras gráficas de alto contraste para que el símbolo se renderice de forma consistente en Web.
+- Archivos principales:
+  - `AGENT.md`
+  - `lib/screens/home_screen.dart`
+  - `test/home_screen_test.dart`
+- Validación:
+  - Pruebas dirigidas de la tarjeta y la vista de escritorio: correctas.
+  - `flutter analyze`: sin diagnósticos.
+
 ### Plantilla
 
 ```md

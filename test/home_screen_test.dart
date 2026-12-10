@@ -159,7 +159,13 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Tu productividad'), findsOneWidget);
-    expect(find.byIcon(Icons.insights), findsOneWidget);
+    final productivityIcon =
+        find.byKey(const ValueKey('productivity-dashboard-icon'));
+    expect(productivityIcon, findsOneWidget);
+    expect(
+      find.descendant(of: productivityIcon, matching: find.byType(Container)),
+      findsNWidgets(3),
+    );
     expect(
       find.text('2 pendientes · 1 próximos 7 días'),
       findsOneWidget,
@@ -215,7 +221,8 @@ void main() {
       home: HomeScreen(client: client),
     ));
     await tester.pumpAndSettle();
-    expect(find.byIcon(Icons.insights), findsOneWidget);
+    expect(find.byKey(const ValueKey('productivity-dashboard-icon')),
+        findsOneWidget);
     await tester.tap(find.text('Tu productividad'));
     await tester.pumpAndSettle();
 
