@@ -527,6 +527,18 @@ firebase deploy --only hosting --project horario-eba89
   - `flutter test test/home_screen_test.dart --plain-name 'calendar is a separate month view and saves weekend tasks'`: correcto.
   - `flutter analyze`: sin diagnósticos.
 
+#### 2026-12-10 - Hacer visibles las marcas de estado en el calendario
+
+- Cambios:
+  - Se reemplazaron los glifos del botón por una casilla y un check dibujados, con contraste explícito para ambos estados.
+- Archivos principales:
+  - `AGENT.md`
+  - `lib/screens/home_screen.dart`
+  - `test/home_screen_test.dart`
+- Validación:
+  - `flutter test test/home_screen_test.dart --plain-name 'calendar is a separate month view and saves weekend tasks'`: correcto.
+  - `flutter analyze`: sin diagnósticos.
+
 ### Plantilla
 
 ```md

@@ -1097,19 +1097,18 @@ void main() {
       ValueKey('calendar-day-task-toggle-$initialTaskId'),
     );
     expect(toggleTaskButton, findsOneWidget);
-    IconData? toggleIcon() => tester
-        .widget<Icon>(
-          find.descendant(
-            of: toggleTaskButton,
-            matching: find.byType(Icon),
-          ),
-        )
-        .icon;
-    expect(toggleIcon(), Icons.check_box_outline_blank);
+    final pendingStatusMark = find.byKey(
+      ValueKey('calendar-day-task-status-$initialTaskId-pending'),
+    );
+    final completedStatusMark = find.byKey(
+      ValueKey('calendar-day-task-status-$initialTaskId-completed'),
+    );
+    expect(pendingStatusMark, findsOneWidget);
     await tester.tap(toggleTaskButton);
     await tester.pumpAndSettle();
     expect(backend.row('tasks', id: initialTaskId)?['completed'], isTrue);
-    expect(toggleIcon(), Icons.task_alt);
+    expect(pendingStatusMark, findsNothing);
+    expect(completedStatusMark, findsOneWidget);
     expect(
       tester.widget<IconButton>(toggleTaskButton).tooltip,
       'Marcar como pendiente',
@@ -1117,7 +1116,8 @@ void main() {
     await tester.tap(toggleTaskButton);
     await tester.pumpAndSettle();
     expect(backend.row('tasks', id: initialTaskId)?['completed'], isFalse);
-    expect(toggleIcon(), Icons.check_box_outline_blank);
+    expect(completedStatusMark, findsNothing);
+    expect(pendingStatusMark, findsOneWidget);
     expect(
       tester.widget<IconButton>(toggleTaskButton).tooltip,
       'Marcar como completada',

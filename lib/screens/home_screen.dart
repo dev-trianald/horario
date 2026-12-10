@@ -4605,18 +4605,28 @@ class _CalendarMonthTask extends StatelessWidget {
                   children: [
                     if (onToggle != null)
                       IconButton(
-                        key: ValueKey(
-                            'calendar-day-task-toggle-${task.id}'),
+                        key: ValueKey('calendar-day-task-toggle-${task.id}'),
                         tooltip: task.completed
                             ? 'Marcar como pendiente'
                             : 'Marcar como completada',
                         onPressed: () => onToggle!(!task.completed),
-                        color: task.completed
-                            ? Theme.of(context).colorScheme.primary
-                            : Theme.of(context).colorScheme.onSurfaceVariant,
-                        icon: Icon(task.completed
-                            ? Icons.task_alt
-                            : Icons.check_box_outline_blank),
+                        icon: SizedBox(
+                          key: ValueKey(
+                            'calendar-day-task-status-${task.id}-${task.completed ? 'completed' : 'pending'}',
+                          ),
+                          width: 20,
+                          height: 20,
+                          child: CustomPaint(
+                            painter: _CalendarTaskStatusPainter(
+                              completed: task.completed,
+                              color: task.completed
+                                  ? Theme.of(context).colorScheme.primary
+                                  : Theme.of(context).colorScheme.onSurface,
+                              checkColor:
+                                  Theme.of(context).colorScheme.onPrimary,
+                            ),
+                          ),
+                        ),
                       ),
                     if (onDelete != null)
                       IconButton(
@@ -4683,6 +4693,61 @@ class _CalendarMonthTask extends StatelessWidget {
       ),
     );
   }
+}
+
+class _CalendarTaskStatusPainter extends CustomPainter {
+  const _CalendarTaskStatusPainter({
+    required this.completed,
+    required this.color,
+    required this.checkColor,
+  });
+
+  final bool completed;
+  final Color color;
+  final Color checkColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final bounds = Offset.zero & size;
+    if (!completed) {
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          bounds.deflate(2),
+          const Radius.circular(4),
+        ),
+        Paint()
+          ..color = color
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2,
+      );
+      return;
+    }
+
+    canvas.drawCircle(
+      bounds.center,
+      size.shortestSide / 2,
+      Paint()..color = color,
+    );
+    final check = Path()
+      ..moveTo(size.width * 0.27, size.height * 0.52)
+      ..lineTo(size.width * 0.44, size.height * 0.68)
+      ..lineTo(size.width * 0.75, size.height * 0.34);
+    canvas.drawPath(
+      check,
+      Paint()
+        ..color = checkColor
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round
+        ..strokeWidth = 2,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_CalendarTaskStatusPainter oldDelegate) =>
+      completed != oldDelegate.completed ||
+      color != oldDelegate.color ||
+      checkColor != oldDelegate.checkColor;
 }
 
 class _TaskCard extends StatelessWidget {
