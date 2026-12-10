@@ -159,6 +159,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Tu productividad'), findsOneWidget);
+    expect(find.byIcon(Icons.insights), findsOneWidget);
     expect(
       find.text('2 pendientes · 1 próximos 7 días'),
       findsOneWidget,
@@ -179,6 +180,49 @@ void main() {
     await tester.tap(find.byTooltip('Volver al inicio'));
     await tester.pumpAndSettle();
     expect(find.text('Tu productividad'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('desktop statistics fit without scrolling and center 88 percent',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1230, 768);
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    final client = await MemorySupabase().clientFor(
+      uid: 'desktop-statistics-student',
+      email: 'statistics@example.com',
+    );
+    final service = TaskService(client);
+    final today = DateTime.now();
+    for (var index = 0; index < 8; index++) {
+      final taskId = await service.saveTask(
+        day: calendarWeekdays[today.weekday - 1],
+        subject: 'Asignatura $index',
+        message: 'Tarea $index',
+        color: '#2787A0',
+        weekStart: mondayOf(today),
+        isExam: false,
+      );
+      if (index < 7) await service.setTaskCompleted(taskId, true);
+    }
+
+    await tester.pumpWidget(MaterialApp(
+      home: HomeScreen(client: client),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.insights), findsOneWidget);
+    await tester.tap(find.text('Tu productividad'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('88%'), findsOneWidget);
+    expect(find.text('Tareas por día · próximos 7 días'), findsOneWidget);
+    expect(find.byType(ListView), findsNothing);
+    expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

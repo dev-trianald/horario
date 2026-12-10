@@ -462,6 +462,22 @@ firebase deploy --only hosting --project horario-eba89
   - `flutter analyze`: sin diagnósticos.
   - `flutter build web --release --base-href /`: correcto.
 
+#### 2026-12-10 - Ajustes visuales de las estadísticas web
+
+- Cambios:
+  - Se añadió un icono visible con fondo degradado a la tarjeta compacta.
+  - La vista de escritorio organiza las métricas y los gráficos en dos columnas sin desplazamiento vertical.
+  - El porcentaje del indicador circular se escala para permanecer dentro del aro.
+- Archivos principales:
+  - `AGENT.md`
+  - `README.md`
+  - `lib/screens/home_screen.dart`
+  - `test/home_screen_test.dart`
+- Validación:
+  - `flutter test test/home_screen_test.dart`: correcto (21 pruebas).
+  - `flutter analyze`: sin diagnósticos.
+  - `flutter build web --release --base-href /`: correcto con configuración pública del proyecto.
+
 ### Plantilla
 
 ```md

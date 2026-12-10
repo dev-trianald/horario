@@ -2275,11 +2275,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 width: 42,
                 height: 42,
                 decoration: BoxDecoration(
-                  color: colors.primaryContainer,
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [colors.primary, colors.tertiary],
+                  ),
                   borderRadius: BorderRadius.circular(13),
                 ),
-                child: Icon(Icons.insights_outlined,
-                    color: colors.onPrimaryContainer),
+                child: Icon(Icons.insights, color: colors.onPrimary),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -2315,12 +2318,19 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       strokeWidth: 4,
                       backgroundColor: colors.surfaceContainerHighest,
                     ),
-                    Text(
-                      '${stats.completionPercentage}%',
-                      style: Theme.of(context)
-                          .textTheme
-                          .labelSmall
-                          ?.copyWith(fontWeight: FontWeight.w800),
+                    SizedBox(
+                      width: 24,
+                      height: 18,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          '${stats.completionPercentage}%',
+                          style: Theme.of(context)
+                              .textTheme
+                              .labelSmall
+                              ?.copyWith(fontWeight: FontWeight.w800),
+                        ),
+                      ),
                     ),
                   ],
                 ),
@@ -2342,233 +2352,325 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       (maximum, count) => count > maximum ? count : maximum,
     );
 
-    return Align(
-      alignment: Alignment.topCenter,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 1040),
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
-          children: [
-            Text(
-              'Tu progreso',
-              style: Theme.of(context)
-                  .textTheme
-                  .headlineSmall
-                  ?.copyWith(fontWeight: FontWeight.w800),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'Resumen de tareas y exámenes de todas tus clases.',
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: colors.onSurfaceVariant,
-                  ),
-            ),
-            const SizedBox(height: 18),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(18),
-                child: Row(
-                  children: [
-                    SizedBox.square(
-                      dimension: 82,
-                      child: Stack(
-                        alignment: Alignment.center,
-                        children: [
-                          CircularProgressIndicator(
-                            value: stats.completionRate,
-                            strokeWidth: 8,
-                            backgroundColor: colors.surfaceContainerHighest,
-                          ),
-                          Text(
-                            '${stats.completionPercentage}%',
-                            style: Theme.of(context)
-                                .textTheme
-                                .titleMedium
-                                ?.copyWith(fontWeight: FontWeight.w800),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 18),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Progreso total',
-                            style: Theme.of(context)
-                                .textTheme
-                                .titleMedium
-                                ?.copyWith(fontWeight: FontWeight.w800),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            '${stats.completedCount} de ${stats.totalCount} tareas completadas',
-                            style: Theme.of(context)
-                                .textTheme
-                                .bodyMedium
-                                ?.copyWith(color: colors.onSurfaceVariant),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
-            LayoutBuilder(
-              builder: (context, constraints) {
-                final columns = constraints.maxWidth >= 760 ? 4 : 2;
-                final spacing = 10.0;
-                final itemWidth =
-                    (constraints.maxWidth - spacing * (columns - 1)) / columns;
-                return Wrap(
-                  spacing: spacing,
-                  runSpacing: spacing,
-                  children: [
-                    _statisticsMetric(
-                      width: itemWidth,
-                      label: 'Pendientes',
-                      value: '${stats.pendingCount}',
-                      icon: Icons.checklist,
-                    ),
-                    _statisticsMetric(
-                      width: itemWidth,
-                      label: 'Próximos 7 días',
-                      value: '${stats.upcomingCount}',
-                      icon: Icons.event_outlined,
-                    ),
-                    _statisticsMetric(
-                      width: itemWidth,
-                      label: 'Completadas',
-                      value: '${stats.completedCount}',
-                      icon: Icons.task_alt,
-                    ),
-                    _statisticsMetric(
-                      width: itemWidth,
-                      label: 'Exámenes próximos',
-                      value: '${stats.upcomingExamCount}',
-                      icon: Icons.school_outlined,
-                    ),
-                  ],
-                );
-              },
-            ),
-            const SizedBox(height: 12),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(18),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Estado de las tareas',
-                      style: Theme.of(context)
-                          .textTheme
-                          .titleMedium
-                          ?.copyWith(fontWeight: FontWeight.w800),
-                    ),
-                    const SizedBox(height: 14),
-                    if (stats.totalCount == 0)
-                      Text(
-                        'Cuando añadas tareas, aquí verás tu progreso.',
-                        style: Theme.of(context)
-                            .textTheme
-                            .bodyMedium
-                            ?.copyWith(color: colors.onSurfaceVariant),
-                      )
-                    else ...[
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(8),
-                        child: LinearProgressIndicator(
-                          value: stats.completionRate,
-                          minHeight: 12,
-                          backgroundColor: colors.surfaceContainerHighest,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: _chartLegend(
-                              color: colors.primary,
-                              label: 'Completadas (${stats.completedCount})',
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: _chartLegend(
-                              color: colors.surfaceContainerHighest,
-                              label: 'Pendientes (${stats.pendingCount})',
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(18),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Tareas por día · próximos 7 días',
-                      style: Theme.of(context)
-                          .textTheme
-                          .titleMedium
-                          ?.copyWith(fontWeight: FontWeight.w800),
-                    ),
-                    const SizedBox(height: 14),
-                    for (final entry in stats.tasksByDay.entries) ...[
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 5),
-                        child: Row(
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final wideLayout =
+            constraints.maxWidth >= 760 && constraints.maxHeight >= 500;
+        if (wideLayout) {
+          return Align(
+            alignment: Alignment.topCenter,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1040),
+              child: SizedBox(
+                height: constraints.maxHeight,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        flex: 5,
+                        child: Column(
                           children: [
-                            SizedBox(
-                              width: 74,
-                              child: Text(
-                                '${calendarWeekdays[entry.key.weekday - 1].substring(0, 3)} ${DateFormat('dd/MM').format(entry.key)}',
-                                style: Theme.of(context).textTheme.labelSmall,
-                              ),
-                            ),
+                            _buildProductivityProgressCard(stats,
+                                compact: true),
+                            const SizedBox(height: 8),
+                            _buildStatisticsMetrics(stats, compact: true),
+                            const SizedBox(height: 8),
                             Expanded(
-                              child: ClipRRect(
-                                borderRadius: BorderRadius.circular(6),
-                                child: LinearProgressIndicator(
-                                  value: maxTasksInDay == 0
-                                      ? 0
-                                      : entry.value / maxTasksInDay,
-                                  minHeight: 10,
-                                  backgroundColor:
-                                      colors.surfaceContainerHighest,
-                                ),
-                              ),
-                            ),
-                            SizedBox(
-                              width: 30,
-                              child: Text(
-                                '${entry.value}',
-                                textAlign: TextAlign.end,
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .labelMedium
-                                    ?.copyWith(fontWeight: FontWeight.w700),
-                              ),
+                              child: _buildTaskDistributionCard(stats,
+                                  compact: true),
                             ),
                           ],
                         ),
                       ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        flex: 7,
+                        child: _buildTasksByDayCard(
+                          stats,
+                          maxTasksInDay,
+                          compact: true,
+                        ),
+                      ),
                     ],
-                  ],
+                  ),
                 ),
               ),
             ),
+          );
+        }
+
+        return Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 1040),
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
+              children: [
+                Text(
+                  'Tu progreso',
+                  style: Theme.of(context)
+                      .textTheme
+                      .headlineSmall
+                      ?.copyWith(fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Resumen de tareas y exámenes de todas tus clases.',
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                ),
+                const SizedBox(height: 18),
+                _buildProductivityProgressCard(stats),
+                const SizedBox(height: 12),
+                _buildStatisticsMetrics(stats),
+                const SizedBox(height: 12),
+                _buildTaskDistributionCard(stats),
+                const SizedBox(height: 12),
+                _buildTasksByDayCard(stats, maxTasksInDay),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildProductivityProgressCard(
+    _ProductivityStats stats, {
+    bool compact = false,
+  }) {
+    final colors = Theme.of(context).colorScheme;
+    final diameter = compact ? 68.0 : 82.0;
+    final strokeWidth = compact ? 7.0 : 8.0;
+    return Card(
+      child: Padding(
+        padding: EdgeInsets.all(compact ? 12 : 18),
+        child: Row(
+          children: [
+            SizedBox.square(
+              dimension: diameter,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  CircularProgressIndicator(
+                    value: stats.completionRate,
+                    strokeWidth: strokeWidth,
+                    backgroundColor: colors.surfaceContainerHighest,
+                  ),
+                  SizedBox(
+                    width: diameter - strokeWidth * 2 - 10,
+                    height: compact ? 22 : 26,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        '${stats.completionPercentage}%',
+                        style: Theme.of(context)
+                            .textTheme
+                            .titleMedium
+                            ?.copyWith(fontWeight: FontWeight.w800),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            SizedBox(width: compact ? 12 : 18),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Progreso total',
+                    style: Theme.of(context)
+                        .textTheme
+                        .titleMedium
+                        ?.copyWith(fontWeight: FontWeight.w800),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    '${stats.completedCount} de ${stats.totalCount} tareas completadas',
+                    style: Theme.of(context)
+                        .textTheme
+                        .bodyMedium
+                        ?.copyWith(color: colors.onSurfaceVariant),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildStatisticsMetrics(
+    _ProductivityStats stats, {
+    bool compact = false,
+  }) =>
+      LayoutBuilder(
+        builder: (context, constraints) {
+          const columns = 2;
+          final spacing = compact ? 8.0 : 10.0;
+          final itemWidth =
+              (constraints.maxWidth - spacing * (columns - 1)) / columns;
+          return Wrap(
+            spacing: spacing,
+            runSpacing: spacing,
+            children: [
+              _statisticsMetric(
+                width: itemWidth,
+                label: 'Pendientes',
+                value: '${stats.pendingCount}',
+                icon: Icons.checklist,
+                compact: compact,
+              ),
+              _statisticsMetric(
+                width: itemWidth,
+                label: 'Próximos 7 días',
+                value: '${stats.upcomingCount}',
+                icon: Icons.event_outlined,
+                compact: compact,
+              ),
+              _statisticsMetric(
+                width: itemWidth,
+                label: 'Completadas',
+                value: '${stats.completedCount}',
+                icon: Icons.task_alt,
+                compact: compact,
+              ),
+              _statisticsMetric(
+                width: itemWidth,
+                label: 'Exámenes próximos',
+                value: '${stats.upcomingExamCount}',
+                icon: Icons.school_outlined,
+                compact: compact,
+              ),
+            ],
+          );
+        },
+      );
+
+  Widget _buildTaskDistributionCard(
+    _ProductivityStats stats, {
+    bool compact = false,
+  }) {
+    final colors = Theme.of(context).colorScheme;
+    return Card(
+      child: Padding(
+        padding: EdgeInsets.all(compact ? 14 : 18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Estado de las tareas',
+              style: Theme.of(context)
+                  .textTheme
+                  .titleMedium
+                  ?.copyWith(fontWeight: FontWeight.w800),
+            ),
+            SizedBox(height: compact ? 10 : 14),
+            if (stats.totalCount == 0)
+              Text(
+                'Cuando añadas tareas, aquí verás tu progreso.',
+                style: Theme.of(context)
+                    .textTheme
+                    .bodyMedium
+                    ?.copyWith(color: colors.onSurfaceVariant),
+              )
+            else ...[
+              ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: LinearProgressIndicator(
+                  value: stats.completionRate,
+                  minHeight: compact ? 10 : 12,
+                  backgroundColor: colors.surfaceContainerHighest,
+                ),
+              ),
+              SizedBox(height: compact ? 8 : 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: _chartLegend(
+                      color: colors.primary,
+                      label: 'Completadas (${stats.completedCount})',
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: _chartLegend(
+                      color: colors.surfaceContainerHighest,
+                      label: 'Pendientes (${stats.pendingCount})',
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTasksByDayCard(
+    _ProductivityStats stats,
+    int maxTasksInDay, {
+    bool compact = false,
+  }) {
+    final colors = Theme.of(context).colorScheme;
+    return Card(
+      child: Padding(
+        padding: EdgeInsets.all(compact ? 14 : 18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Tareas por día · próximos 7 días',
+              style: Theme.of(context)
+                  .textTheme
+                  .titleMedium
+                  ?.copyWith(fontWeight: FontWeight.w800),
+            ),
+            SizedBox(height: compact ? 8 : 14),
+            for (final entry in stats.tasksByDay.entries)
+              Padding(
+                padding: EdgeInsets.symmetric(vertical: compact ? 3 : 5),
+                child: Row(
+                  children: [
+                    SizedBox(
+                      width: 74,
+                      child: Text(
+                        '${calendarWeekdays[entry.key.weekday - 1].substring(0, 3)} ${DateFormat('dd/MM').format(entry.key)}',
+                        style: Theme.of(context).textTheme.labelSmall,
+                      ),
+                    ),
+                    Expanded(
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(6),
+                        child: LinearProgressIndicator(
+                          value: maxTasksInDay == 0
+                              ? 0
+                              : entry.value / maxTasksInDay,
+                          minHeight: compact ? 8 : 10,
+                          backgroundColor: colors.surfaceContainerHighest,
+                        ),
+                      ),
+                    ),
+                    SizedBox(
+                      width: 30,
+                      child: Text(
+                        '${entry.value}',
+                        textAlign: TextAlign.end,
+                        style: Theme.of(context)
+                            .textTheme
+                            .labelMedium
+                            ?.copyWith(fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
           ],
         ),
       ),
@@ -2580,23 +2682,24 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     required String label,
     required String value,
     required IconData icon,
+    bool compact = false,
   }) {
     final colors = Theme.of(context).colorScheme;
     return SizedBox(
       width: width,
       child: Card(
         child: Padding(
-          padding: const EdgeInsets.all(14),
+          padding: EdgeInsets.all(compact ? 9 : 14),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(icon, color: colors.primary, size: 20),
-              const SizedBox(height: 8),
+              Icon(icon, color: colors.primary, size: compact ? 18 : 20),
+              SizedBox(height: compact ? 4 : 8),
               Text(
                 value,
-                style: Theme.of(context)
-                    .textTheme
-                    .titleLarge
+                style: (compact
+                        ? Theme.of(context).textTheme.titleMedium
+                        : Theme.of(context).textTheme.titleLarge)
                     ?.copyWith(fontWeight: FontWeight.w800),
               ),
               Text(
