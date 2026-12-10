@@ -4615,8 +4615,8 @@ class _CalendarMonthTask extends StatelessWidget {
                             ? Theme.of(context).colorScheme.primary
                             : null,
                         icon: Icon(task.completed
-                            ? Icons.check_circle
-                            : Icons.radio_button_unchecked),
+                            ? Icons.task_alt
+                            : Icons.check_circle_outline),
                       ),
                     if (onDelete != null)
                       IconButton(
