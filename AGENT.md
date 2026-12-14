@@ -547,6 +547,7 @@ firebase deploy --only hosting --project horario-eba89
   - El widget muestra el día actual y oculta las filas fuera del horario.
 - Archivos principales:
   - `AGENT.md`
+  - `pubspec.yaml`
   - `android/app/src/main/kotlin/com/example/taskdam/TaskdamWidgetProvider.kt`
   - `android/app/src/main/res/layout/taskdam_schedule_widget.xml`
   - `android/app/src/main/res/drawable/taskdam_widget_schedule_card.xml`
