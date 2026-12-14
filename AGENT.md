@@ -548,12 +548,14 @@ firebase deploy --only hosting --project horario-eba89
 - Archivos principales:
   - `AGENT.md`
   - `pubspec.yaml`
+  - `.github/workflows/build-android-apk.yml`
   - `android/app/src/main/kotlin/com/example/taskdam/TaskdamWidgetProvider.kt`
   - `android/app/src/main/res/layout/taskdam_schedule_widget.xml`
   - `android/app/src/main/res/drawable/taskdam_widget_schedule_card.xml`
 - Validación:
   - `flutter test test/home_screen_test.dart`: correcto (21 pruebas).
   - `flutter build apk --debug`: correcto.
+  - La publicación inicial detectó que `tee` ocultaba el fallo real de Flutter y impedía subir el APK; se corrigió la propagación del estado en el workflow.
 
 ### Plantilla
 

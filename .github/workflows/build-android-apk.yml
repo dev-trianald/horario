@@ -46,6 +46,7 @@ jobs:
           fi
           build_log="$RUNNER_TEMP/flutter-build-apk.log"
           for attempt in 1 2 3; do
+            set -o pipefail
             if flutter build apk --release \
               --build-number "$TASKDAM_BUILD_NUMBER" \
               --dart-define="SUPABASE_URL=$SUPABASE_URL" \
