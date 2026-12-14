@@ -556,6 +556,9 @@ firebase deploy --only hosting --project horario-eba89
   - `flutter test test/home_screen_test.dart`: correcto (21 pruebas).
   - `flutter build apk --debug`: correcto.
   - La publicación inicial detectó que `tee` ocultaba el fallo real de Flutter y impedía subir el APK; se corrigió la propagación del estado en el workflow.
+- Incidencia pendiente conocida:
+  - Este widget Android del horario todavía no carga correctamente los datos en el dispositivo.
+  - No aplicar ninguna corrección ni modificar su código hasta una solicitud posterior.
 
 ### Plantilla
 
