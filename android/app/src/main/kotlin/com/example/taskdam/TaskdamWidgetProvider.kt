@@ -6,6 +6,7 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
 import android.net.Uri
 import android.widget.RemoteViews
 import org.json.JSONArray
@@ -147,10 +148,61 @@ internal object TaskdamWidgetRenderer {
             R.id.widget_schedule_name,
             schedule?.optString("name") ?: "Horario semanal"
         )
-        views.setTextViewText(
-            R.id.widget_schedule_content,
-            schedule?.let(::formatSchedule) ?: "Abre TaskDAM para cargar tu horario."
+        val rowIds = listOf(
+            R.id.widget_schedule_row_0,
+            R.id.widget_schedule_row_1,
+            R.id.widget_schedule_row_2,
+            R.id.widget_schedule_row_3,
+            R.id.widget_schedule_row_4,
+            R.id.widget_schedule_row_5
         )
+        if (schedule == null) {
+            views.setTextViewText(R.id.widget_schedule_day, "Sin horario cargado")
+            rowIds.forEachIndexed { index, id ->
+                views.setViewVisibility(id, if (index == 0) android.view.View.VISIBLE else android.view.View.GONE)
+                views.setTextViewText(id, "Abre TaskDAM para cargar tu horario")
+                views.setInt(id, "setBackgroundColor", Color.parseColor("#263A3E"))
+            }
+        } else {
+            val calendar = Calendar.getInstance()
+            val dayIndex = calendar.get(Calendar.DAY_OF_WEEK) - Calendar.MONDAY
+            val dayNames = listOf("Lunes", "Martes", "Miércoles", "Jueves", "Viernes")
+            val shortNames = listOf("Lunes", "Martes", "Miércoles", "Jueves", "Viernes")
+            val dayName = dayNames.getOrNull(if (dayIndex in 0..4) dayIndex else -1)
+            val dayLabel = if (dayName == null) "Fin de semana" else shortNames[dayIndex]
+            val dateLabel = SimpleDateFormat("EEEE d 'de' MMMM", Locale("es", "ES"))
+                .format(Date())
+                .replaceFirstChar { it.uppercase(Locale("es", "ES")) }
+            views.setTextViewText(R.id.widget_schedule_day, "$dayLabel · $dateLabel")
+
+            val times = schedule.optJSONArray("times") ?: JSONArray()
+            val subjectRows = schedule.optJSONArray("subjects") ?: JSONArray()
+            val subjects = mutableMapOf<String, JSONObject>()
+            for (index in 0 until subjectRows.length()) {
+                val subject = subjectRows.optJSONObject(index) ?: continue
+                subjects[subject.optString("id")] = subject
+            }
+            val cells = schedule.optJSONObject("cells") ?: JSONObject()
+            rowIds.forEachIndexed { period, id ->
+                if (dayName == null || period >= times.length()) {
+                    views.setViewVisibility(id, android.view.View.GONE)
+                    return@forEachIndexed
+                }
+                views.setViewVisibility(id, android.view.View.VISIBLE)
+                val subjectId = cells.optString("${dayName}_$period")
+                val subject = subjects[subjectId]
+                if (subject == null) {
+                    views.setTextViewText(id, "${times.optString(period)}  ·  Libre")
+                    views.setInt(id, "setBackgroundColor", Color.parseColor("#263A3E"))
+                } else {
+                    val name = subject.optString("name", "Asignatura")
+                    val teacher = subject.optString("teacher")
+                    val detail = if (teacher.isBlank()) name else "$name  ·  Prof. $teacher"
+                    views.setTextViewText(id, "${times.optString(period)}  ·  $detail")
+                    views.setInt(id, "setBackgroundColor", scheduleCardColor(subject.optString("color")))
+                }
+            }
+        }
         views.setOnClickPendingIntent(
             R.id.widget_schedule_root,
             activityIntent(context, "schedule", requestCode = 3)
@@ -277,6 +329,20 @@ internal object TaskdamWidgetRenderer {
         subject.isBlank() -> "—"
         subject.length <= 6 -> subject
         else -> subject.take(5)
+    }
+
+    private fun scheduleCardColor(hex: String): Int {
+        val source = try {
+            Color.parseColor(hex)
+        } catch (_: IllegalArgumentException) {
+            Color.parseColor("#46C4B2")
+        }
+        val base = Color.parseColor("#263A3E")
+        return Color.rgb(
+            (Color.red(source) * 0.72f + Color.red(base) * 0.28f).toInt(),
+            (Color.green(source) * 0.72f + Color.green(base) * 0.28f).toInt(),
+            (Color.blue(source) * 0.72f + Color.blue(base) * 0.28f).toInt()
+        )
     }
 
     private fun preferences(context: Context) =

@@ -539,6 +539,21 @@ firebase deploy --only hosting --project horario-eba89
   - `flutter test test/home_screen_test.dart --plain-name 'calendar is a separate month view and saves weekend tasks'`: correcto.
   - `flutter analyze`: sin diagnósticos.
 
+#### 2026-12-14 - Tarjetas visuales en el widget Android del horario
+
+- Cambios:
+  - El widget Android del horario dejó de mostrar una tabla de texto monoespaciado y ahora presenta tarjetas por tramo horario.
+  - Cada tarjeta muestra la hora, la asignatura y el profesor usando un fondo coloreado derivado del color de la asignatura.
+  - El widget muestra el día actual y oculta las filas fuera del horario.
+- Archivos principales:
+  - `AGENT.md`
+  - `android/app/src/main/kotlin/com/example/taskdam/TaskdamWidgetProvider.kt`
+  - `android/app/src/main/res/layout/taskdam_schedule_widget.xml`
+  - `android/app/src/main/res/drawable/taskdam_widget_schedule_card.xml`
+- Validación:
+  - `flutter test test/home_screen_test.dart`: correcto (21 pruebas).
+  - `flutter build apk --debug`: correcto.
+
 ### Plantilla
 
 ```md
